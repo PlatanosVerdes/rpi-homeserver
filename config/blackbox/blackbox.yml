@@ -31,3 +31,15 @@ modules:
       fail_if_header_not_matches:
         - header: Location
           regexp: '^https://[^/]+\.cloudflareaccess\.com/'
+
+  # A tailnet-only app that opens one path to the internet (label prometheus.probe.path-limited),
+  # probed at / from the internet's side. Healthy is the tunnel's 404: anything else at / means the
+  # route lets more than its path through, or the hostname stopped reaching the tunnel.
+  http_path_limited:
+    prober: http
+    timeout: 8s
+    http:
+      valid_status_codes: [404]
+      valid_http_versions: [HTTP/1.1, HTTP/2.0]
+      follow_redirects: false
+      preferred_ip_protocol: ip4

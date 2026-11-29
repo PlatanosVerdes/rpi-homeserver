@@ -136,8 +136,10 @@ How the pass works, step by step: [docs/deploy.md](docs/deploy.md). The rules th
 - **A new public app gets its Access application first**, then the tunnel route, then the proxied DNS
   record, and a `prometheus.probe.access` label with its public URL. Use one-level hostnames
   (`a-b.<domain>`): Cloudflare's free certificate does not cover `a.b.<domain>`.
-- Never a catch-all hostname on the tunnel. The webhook is the one thing public without Access
-  (GitHub cannot log in); its guard is the HMAC check.
+- Never a catch-all hostname on the tunnel. Public without Access only where the caller cannot log
+  in and the path has its own guard: the deploy webhook (HMAC) and Home Assistant's `/api/webhook/*`
+  (random ids), each limited to that path in the tunnel route. HA's is probed with
+  `prometheus.probe.path-limited` (docs/access.md).
 - Video never goes through Cloudflare. Media players stay on the tailnet and the LAN.
 - This repo is public: no account, zone, tunnel or Access application IDs, no AUDs, no emails, no
   addresses beyond what is already here. Those live in `.env` and the Cloudflare dashboard.

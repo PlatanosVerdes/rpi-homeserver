@@ -785,7 +785,7 @@ groups:
               refId: A
               instant: true
               editorMode: code
-              expr: 'probe_success{job!="blackbox_access"} == bool 0'
+              expr: 'probe_success{job!~"blackbox_access|blackbox_path_limited"} == bool 0'
           - refId: C
             datasourceUid: __expr__
             model:
@@ -824,6 +824,43 @@ groups:
               editorMode: code
               expr: >-
                 (probe_success{job="blackbox_access"} == bool 0)
+                * on() group_left() (max(probe_success{job="blackbox", instance=~"https://.+"}) or on() vector(1))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
+      # A tailnet-only app with one public path (prometheus.probe.path-limited). Same comparison as
+      # the Access rule above: quiet when every public URL fails at once.
+      - uid: homelab-path-limited-route-open
+        title: 'Path-limited public route wrong'
+        condition: C
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $labels.instance }} does not answer 404 from the internet'
+          description: >-
+            This hostname should only let one path through the tunnel and answer 404 everywhere else.
+            A 200 means the whole app is public: check the tunnel route's path first. A 5xx or a
+            timeout means its route or DNS record is gone, so the phone app cannot report.
+        noDataState: OK
+        execErrState: KeepLast
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              editorMode: code
+              expr: >-
+                (probe_success{job="blackbox_path_limited"} == bool 0)
                 * on() group_left() (max(probe_success{job="blackbox", instance=~"https://.+"}) or on() vector(1))
           - refId: C
             datasourceUid: __expr__

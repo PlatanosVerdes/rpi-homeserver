@@ -16,6 +16,7 @@ one or more of them on purpose.
 | Seerr, muninn, sleipnir, subtitle-links (`subs`), torrent-drop (`drop`) | yes | behind Access |
 | Grafana | through Access | behind Access, its own application (see below) |
 | Deploy webhook | no | no login, `/hooks/deploy` only, HMAC-checked ([deploy.md](deploy.md)) |
+| Home Assistant | yes | no login, `/api/webhook/*` only, so the phone app reports its location without Tailscale; the rest answers 404 ([below](#one-path-of-a-tailnet-only-app)) |
 | Companion repo apps | per app | some behind Access, some public by design (a public flight board, rate limited) |
 | Plex | yes, on its LAN address | no ([plex-remote-access.md](plex-remote-access.md)) |
 | bifrost, each node | yes | behind Access, its own application per node; only the page and its API pass the tunnel, streams answer 404. Viewers are invited from the page (bifrost's Share…), by email or by a one-use invite link; `/join` is a second Access app that admits anyone who signs in, and bifrost checks the link |
@@ -79,6 +80,39 @@ Only what cannot sit behind a login:
 - **The deploy webhook.** GitHub cannot log in to Access, so it is public on one path and the
   receiver rejects anything without a valid HMAC signature ([deploy.md](deploy.md#security)).
 - **Apps that are public by design**, in the companion repo, each with its own rate limit.
+- **Home Assistant's webhooks**, so the phone app can report where it is ([below](#one-path-of-a-tailnet-only-app)).
+
+### One path of a tailnet-only app
+
+An app can stay on the tailnet and still open the one path a device needs from outside, when that
+device cannot do the Access login and keeping a VPN on all day is not an answer. Home Assistant is
+the example: the companion app posts its location to `/api/webhook/<id>`, and without Tailscale
+those posts never arrived, so leaving home was never seen.
+
+It fits when the path carries its own guard, independent of the network: a long random id in the
+URL (HA's webhooks), a signature (the deploy webhook), a token in a header. Without one, it does not
+fit; put the app behind Access instead.
+
+1. **Keep the same hostname.** Pi-hole keeps resolving it to the tailnet for everyone on Tailscale
+   or the LAN, so nothing changes there and the device needs no new URL. Only public DNS points the
+   name at the tunnel.
+2. **The tunnel route with a path**: hostname `home.<domain>`, path `^/api/webhook/`, service
+   `https://localhost:443` with *Origin Server Name* and *HTTP Host Header* set to the same hostname,
+   so Caddy serves it and the app sees Caddy as its trusted proxy. HA answers 400 to a proxy it does
+   not trust, which is what pointing the route at `localhost:8123` would be. Every other path falls
+   through to the tunnel's catch-all 404.
+3. **The proxied DNS record**, which the dashboard creates with the route.
+4. **The probe**: a `prometheus.probe.path-limited` label with the public URL of `/`. It is healthy
+   only on the tunnel's 404, so "Path-limited public route wrong" fires both when the route lets
+   the whole app through (a 200) and when it stops reaching the tunnel. Like the Access rule, it
+   stays quiet while every public URL fails at once.
+
+What the path opens is everything served under it. For HA that is every webhook, including any
+automation with a webhook trigger: give those a random id too, or none at all. Holding the phone
+app's id lets someone post as the phone (locations, sensors, service calls), which is about as much
+as holding the phone.
+
+Undo: delete the route and the DNS record. Nothing on the Pi changes.
 
 ## What reaches the home address directly
 
