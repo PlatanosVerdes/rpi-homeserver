@@ -142,6 +142,8 @@ services:
     labels:
       host.ports: "8123/tcp"
       prometheus.probe: "http://host.docker.internal:8123/manifest.json"
+      # Only the phone app's webhook is public; / must keep answering 404 (docs/access.md)
+      prometheus.probe.path-limited: "https://homa.${DOMAIN}/"
       homeserver.restart-on-config-change: "true"
     restart: unless-stopped
     # Integrations install their Python packages at runtime, and that peak OOM-killed it at 768m

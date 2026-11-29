@@ -82,9 +82,15 @@ a memory peak on top of HA itself; that is why `mem_limit` is 1536m and not less
 ## The phone app
 
 The companion app reports where the phone is, which is what arrive-home and leave-home rules use.
-It reaches HA through the tailnet: set its internal URL to the Pi's LAN address
-(`http://<STATIC_IP>:8123`) and its external URL to `https://home.<domain>`. When Tailscale is off on
-the phone away from home, location updates queue on the phone until it can reach HA again.
+Set its internal URL to the Pi's LAN address (`http://<STATIC_IP>:8123`) and its external URL to
+`https://homa.<domain>`. With Tailscale on, that name is the whole app, like `home.<domain>`. Without
+it, public DNS sends it to the tunnel, which lets only `/api/webhook/*` through: location updates
+arrive, the dashboards do not open ([access.md](access.md#one-path-of-a-tailnet-only-app)).
+
+A person with both the app and a router tracker (nmap) is only ever placed *home* by the router
+tracker: when the app's last GPS fix says home, a phone missing from the Wi-Fi does not make the
+person leave. So a stale app keeps the house occupied forever, which is what happened before the
+webhook was public.
 
 ## What it does not do
 
@@ -94,7 +100,7 @@ the phone away from home, location updates queue on the phone until it can reach
   mounted and the `NET_ADMIN` and `NET_RAW` capabilities it cannot use it: the entry fails with
   "DBus service not found". Delete it in the UI, and *Ignore* it if it is discovered again. For
   Bluetooth devices, see the proxy item in [PENDING.md](../PENDING.md).
-- **Not on the internet.** There is no Cloudflare route. Cloud voice assistants (Alexa, Google) need
-  one, or Nabu Casa; until then they cannot call HA.
+- **Not on the internet**, apart from the phone app's webhooks. Cloud voice assistants (Alexa,
+  Google) need the whole API public, or Nabu Casa; until then they cannot call HA.
 - **Not on the second node.** It is not in streamhalla's service list, and the LAN it watches is the
   raspi's.
