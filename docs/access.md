@@ -16,7 +16,7 @@ one or more of them on purpose.
 | Seerr, muninn, sleipnir, subtitle-links (`subs`), torrent-drop (`drop`) | yes | behind Access |
 | Grafana | through Access | behind Access, its own application (see below) |
 | Deploy webhook | no | no login, `/hooks/deploy` only, HMAC-checked ([deploy.md](deploy.md)) |
-| Home Assistant | yes | no login, `/api/webhook/*` only, so the phone app reports its location without Tailscale; the rest answers 404 ([below](#one-path-of-a-tailnet-only-app)) |
+| Home Assistant | yes | `homa.<domain>` with no login, `/api/webhook/*` only, so the phone app reports its location without Tailscale; the rest answers 404 and `home.<domain>` has no public DNS ([below](#one-path-of-a-tailnet-only-app)) |
 | Companion repo apps | per app | some behind Access, some public by design (a public flight board, rate limited) |
 | Plex | yes, on its LAN address | no ([plex-remote-access.md](plex-remote-access.md)) |
 | bifrost, each node | yes | behind Access, its own application per node; only the page and its API pass the tunnel, streams answer 404. Viewers are invited from the page (bifrost's Share…), by email or by a one-use invite link; `/join` is a second Access app that admits anyone who signs in, and bifrost checks the link |
@@ -93,10 +93,11 @@ It fits when the path carries its own guard, independent of the network: a long 
 URL (HA's webhooks), a signature (the deploy webhook), a token in a header. Without one, it does not
 fit; put the app behind Access instead.
 
-1. **Keep the same hostname.** Pi-hole keeps resolving it to the tailnet for everyone on Tailscale
-   or the LAN, so nothing changes there and the device needs no new URL. Only public DNS points the
-   name at the tunnel.
-2. **The tunnel route with a path**: hostname `home.<domain>`, path `^/api/webhook/`, service
+1. **A second hostname for the device** (`homa.<domain>` next to `home.<domain>`), as its own Caddy
+   site pointing at the same app. Pi-hole picks it up from the Caddyfile, so on the tailnet it is the
+   whole app; only public DNS sends it to the tunnel. The usual name keeps no public record at all,
+   and the device uses the new one as its external URL.
+2. **The tunnel route with a path**: hostname `homa.<domain>`, path `^/api/webhook/`, service
    `https://localhost:443` with *Origin Server Name* and *HTTP Host Header* set to the same hostname,
    so Caddy serves it and the app sees Caddy as its trusted proxy. HA answers 400 to a proxy it does
    not trust, which is what pointing the route at `localhost:8123` would be. Every other path falls

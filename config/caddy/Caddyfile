@@ -44,6 +44,13 @@ https://home.{$DOMAIN} {
     import cf_tls
     reverse_proxy host.docker.internal:8123
 }
+# The phone app's external URL. Public DNS sends it to the tunnel, which only lets /api/webhook/*
+# through; on the tailnet it is this whole site, like home. See docs/access.md.
+https://homa.{$DOMAIN} {
+    log
+    import cf_tls
+    reverse_proxy host.docker.internal:8123
+}
 https://traccar.{$DOMAIN} {
     log
     import cf_tls
