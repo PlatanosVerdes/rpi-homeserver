@@ -18,7 +18,8 @@ services:
       - BIFROST_NAME=${BIFROST_NAME}
       # baird runs on the main node only: this node reads the shared lists as they are.
       - SOURCE_URLS=/upstream/upstream.json
-      - KEEP_DROPPED=72h
+      # Raw shared lists, so dropped channels are kept for a while (keep_dropped: 72h).
+      - CONFIG_FILE=/config/secondary.yml
 
   prometheus:
     ports:

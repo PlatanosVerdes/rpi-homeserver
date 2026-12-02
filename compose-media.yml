@@ -196,7 +196,7 @@ services:
     labels:
       prometheus.probe: "http://bifrost:6879/healthz"
     restart: unless-stopped
-    # About 20 MB idle; a viewer that lags may hold up to 96 MB of a channel (MACHINE_SIZE=small).
+    # About 20 MB idle; a viewer that lags may hold up to 96 MB of a channel (machine: small in bifrost.yml).
     mem_limit: 320m
     memswap_limit: 320m
     profiles: [bifrost, acestream, all]
@@ -216,14 +216,13 @@ services:
       - ${APP_CONFIG_PATH}/jellyfin/acestream:/data
       - ${APP_CONFIG_PATH}/bifrost:/state
       # The folder, not the file: git replaces the file, and a file mount keeps the old one.
+      # bifrost.yml holds its behaviour and is reread live (docs/configuration.md in bifrost).
       - ./config/bifrost:/config:ro
       - ./config/acestream:/upstream:ro
     environment:
       - TZ=${TZ}
       # baird's list, already curated (docs/baird.md); the file holds the rollback without baird.
       - SOURCE_URLS=/config/lists.json
-      # baird keeps what the shared lists drop, and drops what was switched off on purpose.
-      - KEEP_DROPPED=0
       - ACESERVE_BASE_URL=http://172.19.0.1:6878
       - CHANNEL_BASE_URL=http://bifrost:6879/channel/
       # Cut down to our channels into guide.xml, which Jellyfin reads (scripts/sync/jellyfin-guide.sh).

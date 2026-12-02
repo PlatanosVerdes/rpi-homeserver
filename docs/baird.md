@@ -38,7 +38,7 @@ there is.
   goes with the list, instead of lingering with twenty untried sources. This
 used to be bifrost's job; it is Baird's now because it is about the list, not about playing it, and
 because only the one that decides can tell a channel pruned upstream from one you switched off. So
-bifrost runs with `KEEP_DROPPED=0` and plays the list exactly as Baird writes it.
+bifrost runs with `keep_dropped: 0s` (config/bifrost/bifrost.yml) and plays the list exactly as Baird writes it.
 
 ## Keeping junk out
 
@@ -64,10 +64,10 @@ Every failure falls back to "as it was", never to an empty Jellyfin:
 | The engine | Nothing plays anyway; the catalogue's last copy (`catalogue.json`) stays |
 | Baird's state | `appdata/baird` is in the nightly backup. `choices.json` is what matters: every decision on the page |
 | The shared lists, for good | The catalogue and the pages do not depend on them |
-| Baird itself, and it has to go now | The rollback in `config/bifrost/lists.json`: uncomment the two shared lists and comment out Baird's line. bifrost rereads the file on its next pass, with no restart. For more than a day, also set its `KEEP_DROPPED` back to `72h` |
+| Baird itself, and it has to go now | The rollback in `config/bifrost/lists.json`: uncomment the two shared lists and comment out Baird's line. bifrost rereads the file on its next pass, with no restart. For more than a day, also set `keep_dropped` back to `72h` in `config/bifrost/bifrost.yml` (reread live) |
 
 The second node does not run Baird: its bifrost reads `config/acestream/upstream.json` directly,
-with `KEEP_DROPPED=72h`, as before Baird existed.
+with `keep_dropped: 72h` (config/bifrost/secondary.yml), as before Baird existed.
 
 ## Files
 
