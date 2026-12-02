@@ -34,6 +34,7 @@ switch:
 sources:
   failed_last_for: 15m   # a source that failed or looped this lately is tried after the others
   require_audio: true    # a source with video and no audio track is tried last and never switched to
+  audio_to_aac: true     # audio that is not all AAC is re-encoded to AAC stereo, the codec of the slate the TV starts on
   keep_dropped: 0s       # baird already keeps what the shared lists drop and drops what was switched off
 
 slate: true          # the loading and off-air slates while a channel has no video; needs ffmpeg
