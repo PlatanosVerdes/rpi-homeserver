@@ -51,15 +51,21 @@ type store struct {
 	header     string    // their #EXTM3U line, which names the guide
 	upstreamAt time.Time // the last read; a source seen before it is kept, not listed
 	listsErr   string
-	ids        map[string]string // infohash -> content id; they never change
+	ids        map[string]string    // infohash -> content id; they never change
+	failed     map[string]time.Time // infohashes the engine could not translate, and when
+	openedAt   time.Time
+	firstSeen  map[string]time.Time // when each id of the lists and pages came into the list; nil before the first render
+	judged     liveness             // the last catalogue whose live broadcasts all had ids
 	m3u        string
 	builtAt    time.Time
 	channels   int
 	sources    int
+	dead       map[string]int // per channel, sources left out as not live
+	added      map[string]int // per channel, live catalogue broadcasts added to it
 }
 
 func openStore(dir string) *store {
-	s := &store{dir: dir, ids: map[string]string{}}
+	s := &store{dir: dir, ids: map[string]string{}, failed: map[string]time.Time{}, openedAt: time.Now()}
 	readJSON(s.path("choices.json"), &s.choices)
 	readJSON(s.path("catalogue.json"), &s.catalogue)
 	readJSON(s.path("ids.json"), &s.ids)
@@ -161,6 +167,7 @@ func (s *store) pageResult(url string, ids []string, err error) {
 func (s *store) setCatalogue(c []entry, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.judge()
 	if err != nil {
 		s.catalogErr = err.Error()
 		return
@@ -169,19 +176,40 @@ func (s *store) setCatalogue(c []entry, err error) {
 	writeJSON(s.path("catalogue.json"), c)
 }
 
-// missingIDs lists the picked infohashes the engine still has to translate.
+// missingIDs lists the infohashes the engine still has to translate: the picked ones, then live ones
+// named like a channel of the list, then the rest of the live ones, which only tell what is live.
 func (s *store) missingIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out []string
+	channelKeys := map[string]bool{}
+	for _, t := range s.targets() {
+		channelKeys[t.key] = true
+	}
+	var picked, named, rest []string
+	queued := map[string]bool{}
 	for _, e := range s.pickedEntries() {
 		for _, it := range e.Items {
-			if s.ids[it.Infohash] == "" {
-				out = append(out, it.Infohash)
+			if s.ids[it.Infohash] == "" && !queued[it.Infohash] {
+				queued[it.Infohash] = true
+				picked = append(picked, it.Infohash)
 			}
 		}
 	}
-	return out
+	for _, e := range s.catalogue {
+		key, _ := nameKey(e.Name)
+		for _, it := range e.Items {
+			if it.Availability <= 0 || s.ids[it.Infohash] != "" || queued[it.Infohash] || time.Since(s.failed[it.Infohash]) < retryFailed {
+				continue
+			}
+			queued[it.Infohash] = true
+			if channelKeys[key] {
+				named = append(named, it.Infohash)
+			} else {
+				rest = append(rest, it.Infohash)
+			}
+		}
+	}
+	return slices.Concat(picked, named, rest)
 }
 
 func (s *store) learnIDs(found map[string]string) {
@@ -192,7 +220,21 @@ func (s *store) learnIDs(found map[string]string) {
 	defer s.mu.Unlock()
 	for k, v := range found {
 		s.ids[k] = v
+		delete(s.failed, k)
 	}
+	s.judge()
+}
+
+func (s *store) translateFailed(infohash string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failed[infohash] = time.Now()
+	s.judge()
+}
+
+func (s *store) saveIDs() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	writeJSON(s.path("ids.json"), s.ids)
 }
 
@@ -262,11 +304,97 @@ func fromSet(set map[string]bool) []string {
 	return out
 }
 
+// targets are the channels of the lists and pages that live catalogue broadcasts may join.
+func (s *store) targets() []target {
+	var out []target
+	add := func(name string) {
+		key, res := nameKey(name)
+		out = append(out, target{name: name, key: key, resolution: res})
+	}
+	for _, c := range s.listed {
+		if s.shown(c) && len(c.Sources) > 0 {
+			add(c.Name)
+		}
+	}
+	for _, p := range s.choices.Pages {
+		if len(p.IDs) > 0 {
+			add(p.Name)
+		}
+	}
+	return out
+}
+
 // render writes baird.m3u: the shown channels of the upstream lists as they wrote them, then the
-// pages, then the picked catalogue channels by name.
+// pages, then the picked catalogue channels by name. Sources the catalogue shows dead are left out,
+// and live catalogue broadcasts named like a channel join it.
 func (s *store) render() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := time.Now()
+	seen := map[string]time.Time{}
+	dead := map[string]int{}
+	alive := func(channel, id string) bool {
+		first, ok := s.firstSeen[id]
+		switch {
+		case ok:
+		case s.firstSeen == nil: // the first render follows the start's catalogue read, which judges it
+			first = s.openedAt
+		default:
+			first = now
+		}
+		seen[id] = first
+		if s.judged.dead(id, first) {
+			dead[channel]++
+			return false
+		}
+		return true
+	}
+
+	type source struct{ extinf, id string }
+	type channel struct {
+		name, line string // line: the extinf a broadcast added from the catalogue gets
+		sources    []source
+	}
+	var chans []channel
+	taken := map[string]bool{}
+	for _, c := range s.listed {
+		if !s.shown(c) || len(c.Sources) == 0 {
+			continue
+		}
+		ch := channel{name: c.Name, line: sourceMarker.ReplaceAllString(c.Sources[0].Extinf, "")}
+		for _, src := range c.Sources {
+			if alive(c.Name, src.ID) {
+				ch.sources = append(ch.sources, source{src.Extinf, src.ID})
+				taken[src.ID] = true
+			}
+		}
+		chans = append(chans, ch)
+	}
+	for _, p := range s.choices.Pages {
+		ch := channel{name: p.Name, line: extinf(p.Name, p.Group, "")}
+		for _, id := range p.IDs {
+			if alive(p.Name, id) {
+				ch.sources = append(ch.sources, source{ch.line, id})
+				taken[id] = true
+			}
+		}
+		chans = append(chans, ch)
+	}
+	entries := s.pickedEntries()
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+	for _, e := range entries {
+		ch := channel{name: e.Name, line: extinf(e.Name, groupOf(e), e.Icon)}
+		for _, it := range e.Items {
+			if id := s.ids[it.Infohash]; id != "" {
+				ch.sources = append(ch.sources, source{ch.line, id})
+				taken[id] = true
+			}
+		}
+		chans = append(chans, ch)
+	}
+
+	extras := s.liveExtras(s.targets(), taken)
+	added := map[string]int{}
 	var b strings.Builder
 	if s.header != "" {
 		b.WriteString(s.header + "\n")
@@ -274,47 +402,31 @@ func (s *store) render() error {
 		b.WriteString("#EXTM3U\n")
 	}
 	channels, sources := 0, 0
-	for _, c := range s.listed {
-		if !s.shown(c) {
-			continue
+	for _, ch := range chans {
+		for _, id := range extras[ch.name] {
+			ch.sources = append(ch.sources, source{ch.line, id})
 		}
-		channels++
-		for _, src := range c.Sources {
-			fmt.Fprintf(&b, "%s\nacestream://%s\n", src.Extinf, src.ID)
+		added[ch.name] += len(extras[ch.name])
+		delete(extras, ch.name)
+		if len(ch.sources) > 0 {
+			channels++
+		}
+		for _, src := range ch.sources {
+			fmt.Fprintf(&b, "%s\nacestream://%s\n", src.extinf, src.id)
 			sources++
 		}
 	}
-	write := func(name, group, logo, id string) {
-		line := "#EXTINF:-1"
-		if logo != "" {
-			line += ` tvg-logo="` + clean(logo) + `"`
-		}
-		fmt.Fprintf(&b, "%s group-title=\"%s\",%s\nacestream://%s\n", line, clean(group), clean(name), id)
-		sources++
-	}
-	for _, p := range s.choices.Pages {
-		if len(p.IDs) > 0 {
-			channels++
-		}
-		for _, id := range p.IDs {
-			write(p.Name, p.Group, "", id)
-		}
-	}
-	entries := s.pickedEntries()
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
-	for _, e := range entries {
-		before := sources
-		for _, it := range e.Items {
-			if id := s.ids[it.Infohash]; id != "" {
-				write(e.Name, groupOf(e), e.Icon, id)
-			}
-		}
-		if sources > before {
-			channels++
-		}
-	}
-	s.m3u, s.builtAt, s.channels, s.sources = b.String(), time.Now(), channels, sources
+	s.firstSeen, s.dead, s.added = seen, dead, added
+	s.m3u, s.builtAt, s.channels, s.sources = b.String(), now, channels, sources
 	return writeFile(s.path("baird.m3u"), []byte(s.m3u))
+}
+
+func extinf(name, group, logo string) string {
+	line := "#EXTINF:-1"
+	if logo != "" {
+		line += ` tvg-logo="` + clean(logo) + `"`
+	}
+	return line + ` group-title="` + clean(group) + `",` + clean(name)
 }
 
 func (s *store) knownIcon(u string) bool {
