@@ -24,6 +24,7 @@ func TestNameKeyMatchesSpellingsOfOneChannel(t *testing.T) {
 		{"Real Madrid TV 1080p", "RealMadrid TV", true},
 		{"Telefútbol", "TELEFUTBOL 4K", true},
 		{"Red Bull TV", "Red Bull TV (1080p)", true},
+		{"Eurosport", "Eurosport | eurosport.com", true},
 
 		{"DAZN LaLiga 1080p", "DAZN LaLiga 2", false},
 		{"DAZN LaLiga 1080p", "DAZN F1", false},
@@ -37,6 +38,7 @@ func TestNameKeyMatchesSpellingsOfOneChannel(t *testing.T) {
 		{"Teledeporte 1080p", "TELEDEPORTE Spain", false},
 		{"Sky Sports F1", "Sky Sport F1 [DE]", false},
 		{"Red Bull TV", "Red Bull TV,Red Bull TV HD,Red Bull TV SD", false},
+		{"1", "Eurosport 1 | eurosport.com", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.channel+" ~ "+tt.catalogue, func(t *testing.T) {
@@ -115,6 +117,7 @@ func TestRenderDropsDeadSourcesAndAddsLiveOnes(t *testing.T) {
 			s.listed, s.choices.Pages, s.catalogue = listed, pages, catalogue
 			s.catalogErr, s.catalogAt, s.ids = tt.catalogErr, tt.catalogAt, tt.ids
 			s.judge()
+			s.firstSeen = map[string]time.Time{}
 			for _, id := range strings.Split(everything, ",") {
 				s.firstSeen[id] = tt.firstSeen
 			}
@@ -216,4 +219,49 @@ func idsIn(m3u string) string {
 		}
 	}
 	return strings.Join(ids, ",")
+}
+
+func TestTheFirstRenderAfterAStartIsJudged(t *testing.T) {
+	t.Parallel()
+	s := openStore(t.TempDir())
+	s.listed = []listed{{Name: "C", Sources: []upstream{{ID: "live", Extinf: "#EXTINF:-1,C"}, {ID: "dead", Extinf: "#EXTINF:-1,C"}}}}
+	s.ids = map[string]string{"h1": "live"}
+	s.setCatalogue([]entry{{Name: "X", Items: []item{{Infohash: "h1", Availability: 1}}}}, nil)
+	s.render()
+	if got := idsIn(s.m3u); got != "live" {
+		t.Fatalf("got %s, the start's catalogue read must judge what the list had", got)
+	}
+}
+
+func TestAnUntranslatableBroadcastDoesNotHoldTheVerdict(t *testing.T) {
+	t.Parallel()
+	s := openStore(t.TempDir())
+	s.listed = []listed{{Name: "C", Sources: []upstream{{ID: "live", Extinf: "#EXTINF:-1,C"}, {ID: "dead", Extinf: "#EXTINF:-1,C"}}}}
+	s.ids = map[string]string{"h1": "live"}
+	s.setCatalogue([]entry{{Name: "X", Items: []item{{Infohash: "h1", Availability: 1}, {Infohash: "broken", Availability: 1}}}}, nil)
+	s.firstSeen = map[string]time.Time{"live": s.openedAt, "dead": s.openedAt}
+	s.render()
+	if got := idsIn(s.m3u); got != "live,dead" {
+		t.Fatalf("got %s, judged before every broadcast was tried", got)
+	}
+	s.translateFailed("broken")
+	s.render()
+	if got := idsIn(s.m3u); got != "live" {
+		t.Fatalf("got %s", got)
+	}
+	if got := s.missingIDs(); len(got) != 0 {
+		t.Fatalf("a failed infohash is asked again at once: %v", got)
+	}
+}
+
+func TestAPageWithoutIDsTakesNoBroadcasts(t *testing.T) {
+	t.Parallel()
+	s := openStore(t.TempDir())
+	s.choices.Pages = []page{{URL: "https://x", Name: "Sky Sports F1", Error: "no acestream links"}}
+	s.catalogue = []entry{{Name: "SKY SPORTS F1 HD", Items: []item{{Infohash: "h1", Availability: 1}}}}
+	s.ids = map[string]string{"h1": "c1"}
+	s.render()
+	if s.channels != 0 || idsIn(s.m3u) != "" {
+		t.Fatalf("got %d channels: %s", s.channels, s.m3u)
+	}
 }

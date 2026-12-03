@@ -25,10 +25,12 @@ func nameKey(name string) (key, resolution string) {
 			if resolution == "" {
 				resolution = r
 			}
-		case tailWords[w]: // "Shickat | shickat.online": the publisher's tag, repeated in its address
 		default:
 			kept = append(kept, w)
 		}
+	}
+	if n := len(kept); n > 1 && tailWords[kept[n-1]] { // "X Shickat | shickat.online": the publisher's tag
+		kept = kept[:n-1]
 	}
 	return strings.Join(kept, ""), resolution
 }
@@ -72,8 +74,8 @@ func (l liveness) dead(id string, firstSeen time.Time) bool {
 	return l.live != nil && firstSeen.Before(l.at) && !l.live[id]
 }
 
-// judge renews the verdict once a catalogue read has every live broadcast translated; until then
-// the last complete one holds, so dropped sources do not come back while new ones are translated.
+// judge renews the verdict once every live broadcast of a catalogue read is translated or failed to;
+// until then the last one holds, so dropped sources do not come back while new ones are translated.
 func (s *store) judge() {
 	if s.catalogErr != "" || s.catalogAt.IsZero() {
 		s.judged = liveness{}
@@ -86,12 +88,13 @@ func (s *store) judge() {
 				continue
 			}
 			id := s.ids[it.Infohash]
-			if id == "" {
+			if _, failed := s.failed[it.Infohash]; id == "" && !failed {
 				return
 			}
 			l.live[id] = true
 		}
 	}
+	delete(l.live, "")
 	if len(l.live) == 0 {
 		l.live = nil
 	}

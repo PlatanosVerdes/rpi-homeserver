@@ -57,7 +57,9 @@ a pause between them (about an hour on a cold start, then only new ones; cached 
   goes to the channel of its resolution when the list has one, else to the first of that name: it
   never creates a channel. It keeps the channel's guide id, logo and group.
 - **When the check cannot be made, nothing is left out**: the catalogue read failed, it came back
-  empty, or not every live broadcast has its content id yet (then the last complete check holds).
+  empty, or not every live broadcast has been asked for its content id yet (then the last complete
+  check holds). A broadcast the engine cannot translate is asked again after 30 minutes and does
+  not hold the check meanwhile; three failures in a row pause the translator for as long.
 
 The page shows, per channel, how many sources were left out and how many came from the catalogue.
 

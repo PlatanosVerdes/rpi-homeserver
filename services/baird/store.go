@@ -52,7 +52,9 @@ type store struct {
 	upstreamAt time.Time // the last read; a source seen before it is kept, not listed
 	listsErr   string
 	ids        map[string]string    // infohash -> content id; they never change
-	firstSeen  map[string]time.Time // when each id of the lists and pages came into the list
+	failed     map[string]time.Time // infohashes the engine could not translate, and when
+	openedAt   time.Time
+	firstSeen  map[string]time.Time // when each id of the lists and pages came into the list; nil before the first render
 	judged     liveness             // the last catalogue whose live broadcasts all had ids
 	m3u        string
 	builtAt    time.Time
@@ -63,7 +65,7 @@ type store struct {
 }
 
 func openStore(dir string) *store {
-	s := &store{dir: dir, ids: map[string]string{}, firstSeen: map[string]time.Time{}}
+	s := &store{dir: dir, ids: map[string]string{}, failed: map[string]time.Time{}, openedAt: time.Now()}
 	readJSON(s.path("choices.json"), &s.choices)
 	readJSON(s.path("catalogue.json"), &s.catalogue)
 	readJSON(s.path("ids.json"), &s.ids)
@@ -196,7 +198,7 @@ func (s *store) missingIDs() []string {
 	for _, e := range s.catalogue {
 		key, _ := nameKey(e.Name)
 		for _, it := range e.Items {
-			if it.Availability <= 0 || s.ids[it.Infohash] != "" || queued[it.Infohash] {
+			if it.Availability <= 0 || s.ids[it.Infohash] != "" || queued[it.Infohash] || time.Since(s.failed[it.Infohash]) < retryFailed {
 				continue
 			}
 			queued[it.Infohash] = true
@@ -218,7 +220,15 @@ func (s *store) learnIDs(found map[string]string) {
 	defer s.mu.Unlock()
 	for k, v := range found {
 		s.ids[k] = v
+		delete(s.failed, k)
 	}
+	s.judge()
+}
+
+func (s *store) translateFailed(infohash string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failed[infohash] = time.Now()
 	s.judge()
 }
 
@@ -307,7 +317,9 @@ func (s *store) targets() []target {
 		}
 	}
 	for _, p := range s.choices.Pages {
-		add(p.Name)
+		if len(p.IDs) > 0 {
+			add(p.Name)
+		}
 	}
 	return out
 }
@@ -323,7 +335,11 @@ func (s *store) render() error {
 	dead := map[string]int{}
 	alive := func(channel, id string) bool {
 		first, ok := s.firstSeen[id]
-		if !ok {
+		switch {
+		case ok:
+		case s.firstSeen == nil: // the first render follows the start's catalogue read, which judges it
+			first = s.openedAt
+		default:
 			first = now
 		}
 		seen[id] = first
