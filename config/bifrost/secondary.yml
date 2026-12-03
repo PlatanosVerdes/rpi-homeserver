@@ -32,7 +32,7 @@ switch:
 
 sources:
   failed_last_for: 15m   # a source that failed or looped this lately is tried after the others
-  keep_dropped: 72h      # how long a channel or source the list dropped stays in the playlist; 0 plays the list as it is
+  keep_dropped: 0s       # baird already keeps what the shared lists drop and drops what was switched off
 
 audio:
   copy: [aac]            # codecs passed to the TV as they come; "to" must be one of them

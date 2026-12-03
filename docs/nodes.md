@@ -48,7 +48,7 @@ are untouched. Lists such as `ports` are appended to the base file; `command` re
 | Service | What changes | Why |
 | :--- | :--- | :--- |
 | jellyfin | `JELLYFIN_PublishedServerUrl` from `JELLYFIN_PUBLISHED_SERVER_URL` | the address the TV app is handed on its LAN |
-| bifrost | publishes `:6879` on `TAILSCALE_IP`; `ACESERVE_BASE_URL` via `host.docker.internal`; `BIFROST_NAME` | the raspi reads its status page over Tailscale; the bridge gateway is not stable there |
+| bifrost | publishes `:6879` on `TAILSCALE_IP`; `ACESERVE_BASE_URL` via `host.docker.internal`; `BIFROST_NAME`; `baird` resolves to `MAIN_NODE_TAILSCALE_IP` | the raspi reads its status page over Tailscale; the bridge gateway is not stable there; it plays the main node's baird list ([baird.md](baird.md)) |
 | prometheus | publishes `:9090` on `TAILSCALE_IP`; retention 7 d / 3 GB | the raspi's Grafana reads it; it is an SD card, so retention is bounded |
 
 ## Steps and jobs for services a node does not run
