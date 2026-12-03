@@ -115,6 +115,9 @@ services:
       prometheus.probe: "http://grafana:3000/"
     restart: unless-stopped
     profiles: [grafana, moni, acestream, all]
+    # Peaked at 565 MB over 30 days with every bundled plugin running.
+    mem_limit: 768m
+    memswap_limit: 768m
     user: "root"
     dns:
       - 8.8.8.8
@@ -123,6 +126,9 @@ services:
       # Without TZ, Go formats .StartsAt in UTC and every Telegram alert reads two hours early.
       - TZ=${TZ}
       - GF_INSTALL_PLUGINS=victoriametrics-logs-datasource
+      # Grafana starts a process per bundled datasource; only Prometheus and VictoriaLogs are used.
+      - GF_PLUGINS_PREINSTALL_DISABLED=true
+      - GF_PLUGINS_DISABLE_PLUGINS=elasticsearch,influxdb,mssql,mysql,grafana-postgresql-datasource,opentsdb,stackdriver,loki,tempo,jaeger,zipkin,grafana-pyroscope-datasource,grafana-pyroscope-app,grafana-advisor-app,grafana-exploretraces-app,grafana-lokiexplore-app,grafana-metricsdrilldown-app
       # Four outbound calls on every page load by default: usage stats, the version check, one
       # per plugin, and the news feed. On this line, where TLS to some Cloudflare ranges is
       # intercepted during the football blocking windows, they stall until they time out and the

@@ -270,7 +270,7 @@
       "id": "vpn_tools",
       "type": "backend",
       "label": "VPN tools and bots",
-      "sublabel": "sleipnir, gluetun-test, muninn",
+      "sublabel": "sleipnir, muninn",
       "pos": [
         1010,
         532
