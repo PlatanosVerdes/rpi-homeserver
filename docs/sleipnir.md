@@ -25,23 +25,8 @@ taking a running tunnel down.
 ## What a switch does not do
 
 A switch lives in gluetun's memory. If a gluetun container is recreated (a deploy that touches it, a
-reboot), it goes back to `SERVER_COUNTRIES` from compose, which reads `VPN_COUNTRY` /
-`VPN_TEST_COUNTRY` in `.env`. To make a country permanent, change `.env`.
-
-## The test tunnel and huginn
-
-`gluetun-test` is a second tunnel to try the panel on, exiting through `VPN_TEST_COUNTRY` (Turkey by
-default). It must differ from the main tunnel's country: both use the same WireGuard key, and two
-sessions on one server drop each other. The panel warns when a switch would put two tunnels in the
-same country.
-
-`huginn` (same image as sleipnir, `command: ["huginn"]`) lives in `gluetun-test`'s network namespace
-and reports the exit it sees at request time. Its JSON at `http://gluetun-test:8080/json` is the test
-tunnel's probe, so a switch there only counts as done when huginn agrees.
-
-Before the test tunnel's first start, copy `appdata/gluetun/servers.json` into
-`appdata/gluetun-test/`: otherwise gluetun picks from the list baked into its image, which still names
-servers NordVPN has retired.
+reboot), it goes back to `SERVER_COUNTRIES` from compose, which reads `VPN_COUNTRY` in
+`.env`. To make a country permanent, change `.env`.
 
 ## Other machines
 

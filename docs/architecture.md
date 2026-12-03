@@ -64,7 +64,7 @@ flowchart TB
 All on `media-network` except the ones on the host network: Plex, because it decides "local vs
 remote" from the source IP; Jellyfin, so a TV gets a live stream URL it can reach; Pi-hole, because
 it is the LAN's resolver; aceserve, so its P2P uses the home line; node-exporter, to see the host;
-and cloudflared. `huginn` lives in `gluetun-test`'s network namespace.
+and cloudflared.
 
 ## The network
 
@@ -81,7 +81,7 @@ host network:
 | cloudflared | the tunnel; Prometheus scrapes it through `host.docker.internal` |
 | Home Assistant | it finds devices with mDNS and SSDP, which do not cross the Docker bridge |
 
-`huginn` lives in `gluetun-test`'s network namespace. A host-network service publishes nothing, so it
+A host-network service publishes nothing, so it
 declares what it binds in a `host.ports` label, and CI checks both repos for port clashes. Bots reach
 muninn on an internal `muninn` network, and sleipnir and muninn share docker-socket-proxy on
 `docker-api`.
