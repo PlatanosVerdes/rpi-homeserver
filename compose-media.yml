@@ -449,6 +449,9 @@ services:
       - ENGINE_URL=http://172.19.0.1:6878
       # Optional: which sources failed to open, so a dropped one that fails is not kept for days.
       - PLAYER_URL=http://bifrost:6879
+    # The second node's bifrost reads baird.m3u here, over Tailscale.
+    ports:
+      - "${TAILSCALE_IP:-127.0.0.1}:8089:8089"
     volumes:
       # choices.json (what the page decided) and baird.m3u (what it built).
       - ${APP_CONFIG_PATH}/baird:/config

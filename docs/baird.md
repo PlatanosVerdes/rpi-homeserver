@@ -87,10 +87,14 @@ Every failure falls back to "as it was", never to an empty Jellyfin:
 | The engine | Nothing plays anyway; the catalogue's last copy (`catalogue.json`) stays |
 | Baird's state | `appdata/baird` is in the nightly backup. `choices.json` is what matters: every decision on the page |
 | The shared lists, for good | The catalogue and the pages do not depend on them |
-| Baird itself, and it has to go now | The rollback in `config/bifrost/lists.json`: uncomment the two shared lists and comment out Baird's line. bifrost rereads the file on its next pass, with no restart. For more than a day, also set `keep_dropped` back to `72h` in `config/bifrost/bifrost.yml` (reread live) |
+| Baird itself, and it has to go now | The rollback in `config/bifrost/lists.json`: uncomment the two shared lists and comment out Baird's line. bifrost rereads the file on its next pass, with no restart. For more than a day, also set `keep_dropped` back to `72h` in `config/bifrost/bifrost.yml` and `secondary.yml` (reread live) |
 
-The second node does not run Baird: its bifrost reads `config/acestream/upstream.json` directly,
-with `keep_dropped: 72h` (config/bifrost/secondary.yml), as before Baird existed.
+The second node does not run Baird: its bifrost reads the same `config/bifrost/lists.json`, where
+`baird` is the main node's Tailscale address (`MAIN_NODE_TAILSCALE_IP`, an `extra_hosts` entry in
+`overrides/secondary-node.yml`), and Baird publishes `:8089` there. The rollback in `lists.json`
+applies to both nodes. To put only the second node back on the shared lists, set its
+`SOURCE_URLS=/upstream/upstream.json` in the override and `keep_dropped: 72h` in
+`config/bifrost/secondary.yml`.
 
 ## Files
 
