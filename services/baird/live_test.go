@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +114,7 @@ func TestRenderDropsDeadSourcesAndAddsLiveOnes(t *testing.T) {
 			s := openStore(t.TempDir())
 			s.listed, s.choices.Pages, s.catalogue = listed, pages, catalogue
 			s.catalogErr, s.catalogAt, s.ids = tt.catalogErr, tt.catalogAt, tt.ids
+			s.judge()
 			for _, id := range strings.Split(everything, ",") {
 				s.firstSeen[id] = tt.firstSeen
 			}
@@ -169,16 +171,25 @@ func TestALastCompleteVerdictHoldsWhileNewBroadcastsAreTranslated(t *testing.T) 
 	t.Parallel()
 	s := openStore(t.TempDir())
 	s.listed = []listed{{Name: "C", Sources: []upstream{{ID: "live", Extinf: "#EXTINF:-1,C"}, {ID: "dead", Extinf: "#EXTINF:-1,C"}}}}
-	s.catalogue = []entry{{Name: "X", Items: []item{{Infohash: "h1", Availability: 1}}}}
-	s.ids = map[string]string{"h1": "live"}
-	s.catalogAt = time.Now()
-	s.firstSeen = map[string]time.Time{"live": s.catalogAt.Add(-time.Hour), "dead": s.catalogAt.Add(-time.Hour)}
+	long := time.Now().Add(-time.Hour)
+	s.firstSeen = map[string]time.Time{"live": long, "dead": long}
+	first := []entry{{Name: "X", Items: []item{{Infohash: "h1", Availability: 1}}}}
+	s.setCatalogue(first, nil)
 	s.render()
-	s.catalogue = append(s.catalogue, entry{Name: "New", Items: []item{{Infohash: "h-new", Availability: 1}}})
-	s.catalogAt = s.catalogAt.Add(30 * time.Minute)
+	if got := idsIn(s.m3u); got != "live,dead" {
+		t.Fatalf("got %s, judged before the catalogue was translated", got)
+	}
+	s.learnIDs(map[string]string{"h1": "live"})
+	s.render()
+	s.setCatalogue(append(first, entry{Name: "New", Items: []item{{Infohash: "h-new", Availability: 1}}}), nil)
 	s.render()
 	if got := idsIn(s.m3u); got != "live" {
 		t.Fatalf("got %s, the dead source came back before the new catalogue was translated", got)
+	}
+	s.setCatalogue(nil, errors.New("engine down"))
+	s.render()
+	if got := idsIn(s.m3u); got != "live,dead" {
+		t.Fatalf("got %s, a failed read must judge nothing", got)
 	}
 }
 

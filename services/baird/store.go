@@ -165,6 +165,7 @@ func (s *store) pageResult(url string, ids []string, err error) {
 func (s *store) setCatalogue(c []entry, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.judge()
 	if err != nil {
 		s.catalogErr = err.Error()
 		return
@@ -178,16 +179,16 @@ func (s *store) setCatalogue(c []entry, err error) {
 func (s *store) missingIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	keys := map[string]bool{}
+	channelKeys := map[string]bool{}
 	for _, t := range s.targets() {
-		keys[t.key] = true
+		channelKeys[t.key] = true
 	}
 	var picked, named, rest []string
-	listed := map[string]bool{}
+	queued := map[string]bool{}
 	for _, e := range s.pickedEntries() {
 		for _, it := range e.Items {
-			if s.ids[it.Infohash] == "" && !listed[it.Infohash] {
-				listed[it.Infohash] = true
+			if s.ids[it.Infohash] == "" && !queued[it.Infohash] {
+				queued[it.Infohash] = true
 				picked = append(picked, it.Infohash)
 			}
 		}
@@ -195,11 +196,11 @@ func (s *store) missingIDs() []string {
 	for _, e := range s.catalogue {
 		key, _ := nameKey(e.Name)
 		for _, it := range e.Items {
-			if it.Availability <= 0 || s.ids[it.Infohash] != "" || listed[it.Infohash] {
+			if it.Availability <= 0 || s.ids[it.Infohash] != "" || queued[it.Infohash] {
 				continue
 			}
-			listed[it.Infohash] = true
-			if keys[key] {
+			queued[it.Infohash] = true
+			if channelKeys[key] {
 				named = append(named, it.Infohash)
 			} else {
 				rest = append(rest, it.Infohash)
@@ -218,6 +219,12 @@ func (s *store) learnIDs(found map[string]string) {
 	for k, v := range found {
 		s.ids[k] = v
 	}
+	s.judge()
+}
+
+func (s *store) saveIDs() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	writeJSON(s.path("ids.json"), s.ids)
 }
 
@@ -290,15 +297,17 @@ func fromSet(set map[string]bool) []string {
 // targets are the channels of the lists and pages that live catalogue broadcasts may join.
 func (s *store) targets() []target {
 	var out []target
+	add := func(name string) {
+		key, res := nameKey(name)
+		out = append(out, target{name: name, key: key, resolution: res})
+	}
 	for _, c := range s.listed {
 		if s.shown(c) && len(c.Sources) > 0 {
-			key, res := nameKey(c.Name)
-			out = append(out, target{name: c.Name, key: key, resolution: res, extinf: renamed(c.Sources[0].Extinf, c.Name)})
+			add(c.Name)
 		}
 	}
 	for _, p := range s.choices.Pages {
-		key, res := nameKey(p.Name)
-		out = append(out, target{name: p.Name, key: key, resolution: res, extinf: extinf(p.Name, p.Group, "")})
+		add(p.Name)
 	}
 	return out
 }
@@ -309,7 +318,7 @@ func (s *store) targets() []target {
 func (s *store) render() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now, live := time.Now(), s.liveness()
+	now := time.Now()
 	seen := map[string]time.Time{}
 	dead := map[string]int{}
 	alive := func(channel, id string) bool {
@@ -318,37 +327,38 @@ func (s *store) render() error {
 			first = now
 		}
 		seen[id] = first
-		if live.dead(id, first) {
+		if s.judged.dead(id, first) {
 			dead[channel]++
 			return false
 		}
 		return true
 	}
 
+	type source struct{ extinf, id string }
 	type channel struct {
-		name, extinf string
-		lines        []string // extinf, id, extinf, id...
+		name, line string // line: the extinf a broadcast added from the catalogue gets
+		sources    []source
 	}
 	var chans []channel
 	taken := map[string]bool{}
 	for _, c := range s.listed {
-		if !s.shown(c) {
+		if !s.shown(c) || len(c.Sources) == 0 {
 			continue
 		}
-		ch := channel{name: c.Name}
+		ch := channel{name: c.Name, line: sourceMarker.ReplaceAllString(c.Sources[0].Extinf, "")}
 		for _, src := range c.Sources {
 			if alive(c.Name, src.ID) {
-				ch.lines = append(ch.lines, src.Extinf, src.ID)
+				ch.sources = append(ch.sources, source{src.Extinf, src.ID})
 				taken[src.ID] = true
 			}
 		}
 		chans = append(chans, ch)
 	}
 	for _, p := range s.choices.Pages {
-		ch := channel{name: p.Name, extinf: extinf(p.Name, p.Group, "")}
+		ch := channel{name: p.Name, line: extinf(p.Name, p.Group, "")}
 		for _, id := range p.IDs {
 			if alive(p.Name, id) {
-				ch.lines = append(ch.lines, ch.extinf, id)
+				ch.sources = append(ch.sources, source{ch.line, id})
 				taken[id] = true
 			}
 		}
@@ -357,26 +367,18 @@ func (s *store) render() error {
 	entries := s.pickedEntries()
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 	for _, e := range entries {
-		ch := channel{name: e.Name, extinf: extinf(e.Name, groupOf(e), e.Icon)}
+		ch := channel{name: e.Name, line: extinf(e.Name, groupOf(e), e.Icon)}
 		for _, it := range e.Items {
 			if id := s.ids[it.Infohash]; id != "" {
-				ch.lines = append(ch.lines, ch.extinf, id)
+				ch.sources = append(ch.sources, source{ch.line, id})
 				taken[id] = true
 			}
 		}
 		chans = append(chans, ch)
 	}
 
-	targets := s.targets()
-	lineOf := map[string]string{}
-	for _, t := range targets {
-		if _, ok := lineOf[t.name]; !ok {
-			lineOf[t.name] = t.extinf
-		}
-	}
+	extras := s.liveExtras(s.targets(), taken)
 	added := map[string]int{}
-	extras := s.liveExtras(targets, taken)
-
 	var b strings.Builder
 	if s.header != "" {
 		b.WriteString(s.header + "\n")
@@ -386,15 +388,15 @@ func (s *store) render() error {
 	channels, sources := 0, 0
 	for _, ch := range chans {
 		for _, id := range extras[ch.name] {
-			ch.lines = append(ch.lines, lineOf[ch.name], id)
-			added[ch.name]++
+			ch.sources = append(ch.sources, source{ch.line, id})
 		}
+		added[ch.name] += len(extras[ch.name])
 		delete(extras, ch.name)
-		if len(ch.lines) > 0 {
+		if len(ch.sources) > 0 {
 			channels++
 		}
-		for i := 0; i < len(ch.lines); i += 2 {
-			fmt.Fprintf(&b, "%s\nacestream://%s\n", ch.lines[i], ch.lines[i+1])
+		for _, src := range ch.sources {
+			fmt.Fprintf(&b, "%s\nacestream://%s\n", src.extinf, src.id)
 			sources++
 		}
 	}

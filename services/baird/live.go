@@ -63,23 +63,23 @@ func resolutionOf(w string) (string, bool) {
 
 // liveness judges nothing unless the last catalogue read worked and all its live broadcasts have ids.
 type liveness struct {
-	judging bool
-	live    map[string]bool // content ids of the catalogue's live broadcasts
-	at      time.Time       // when the catalogue was read
+	live map[string]bool // content ids of the catalogue's live broadcasts; nil judges nothing
+	at   time.Time       // when the catalogue was read
 }
 
 // dead: left out of a catalogue read after the source came in; a newer source is not judged yet.
 func (l liveness) dead(id string, firstSeen time.Time) bool {
-	return l.judging && firstSeen.Before(l.at) && !l.live[id]
+	return l.live != nil && firstSeen.Before(l.at) && !l.live[id]
 }
 
-// liveness keeps the last complete verdict while a new catalogue's broadcasts are being translated,
-// so dropped sources do not come back for those minutes.
-func (s *store) liveness() liveness {
+// judge renews the verdict once a catalogue read has every live broadcast translated; until then
+// the last complete one holds, so dropped sources do not come back while new ones are translated.
+func (s *store) judge() {
 	if s.catalogErr != "" || s.catalogAt.IsZero() {
-		return liveness{}
+		s.judged = liveness{}
+		return
 	}
-	l := liveness{judging: true, live: map[string]bool{}, at: s.catalogAt}
+	l := liveness{live: map[string]bool{}, at: s.catalogAt}
 	for _, e := range s.catalogue {
 		for _, it := range e.Items {
 			if it.Availability <= 0 {
@@ -87,23 +87,19 @@ func (s *store) liveness() liveness {
 			}
 			id := s.ids[it.Infohash]
 			if id == "" {
-				return s.judged
+				return
 			}
 			l.live[id] = true
 		}
 	}
 	if len(l.live) == 0 {
-		return liveness{}
+		l.live = nil
 	}
 	s.judged = l
-	return l
 }
 
 // target is a channel the list carries, which live catalogue broadcasts of the same name join.
-type target struct {
-	name, key, resolution string
-	extinf                string
-}
+type target struct{ name, key, resolution string }
 
 // liveExtras gives each matching live broadcast to the target of its resolution, else the first one.
 func (s *store) liveExtras(targets []target, taken map[string]bool) map[string][]string {
@@ -135,12 +131,4 @@ func (s *store) liveExtras(targets []target, taken map[string]bool) map[string][
 		}
 	}
 	return out
-}
-
-// renamed keeps a list line's guide id, logo and group for a broadcast added from the catalogue.
-func renamed(extinf, name string) string {
-	if i := strings.LastIndex(extinf, ","); i >= 0 {
-		return extinf[:i+1] + clean(name)
-	}
-	return extinf
 }

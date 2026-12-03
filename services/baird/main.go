@@ -138,31 +138,45 @@ func (a *app) update(p pass) {
 	a.store.mu.Unlock()
 }
 
-// translateBatch is how many new content ids are learnt before the list is written again with them.
-const translateBatch = 25
+const (
+	translateBatch = 25               // new content ids learnt before the list is written again with them
+	retryFailed    = 30 * time.Minute // an infohash the engine could not translate waits this long
+	saveIDsEvery   = 5 * time.Minute
+)
 
 // translate asks the engine for content ids one at a time, pausing between calls, so a cold start
 // of the whole catalogue neither floods the engine nor holds up the list.
 func (a *app) translate(pause time.Duration) {
+	failed := map[string]time.Time{}
 	for range a.wake {
-		found, failures := map[string]string{}, 0
+		found, inARow, saved := map[string]string{}, 0, time.Now()
 		for _, h := range a.store.missingIDs() {
+			if time.Since(failed[h]) < retryFailed {
+				continue
+			}
 			id, err := a.engine.contentID(h)
 			if err != nil {
 				log.Printf("baird: %s: %v", h, err)
-				if failures++; failures == 3 {
+				failed[h] = time.Now()
+				if inARow++; inARow == 3 {
 					break
 				}
 				continue
 			}
-			failures, found[h] = 0, id
+			inARow, found[h] = 0, id
+			delete(failed, h)
 			if len(found) == translateBatch {
 				a.learn(found)
 				found = map[string]string{}
+				if time.Since(saved) > saveIDsEvery {
+					a.store.saveIDs()
+					saved = time.Now()
+				}
 			}
 			time.Sleep(pause)
 		}
 		a.learn(found)
+		a.store.saveIDs()
 	}
 }
 
