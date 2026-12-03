@@ -40,6 +40,27 @@ used to be bifrost's job; it is Baird's now because it is about the list, not ab
 because only the one that decides can tell a channel pruned upstream from one you switched off. So
 bifrost runs with `keep_dropped: 0s` (config/bifrost/bifrost.yml) and plays the list exactly as Baird writes it.
 
+## Live or not, by the catalogue
+
+The engine's catalogue lists only live broadcasts, so it is the check for every other source. Baird
+translates every live catalogue infohash to its content id in the background, one call at a time with
+a pause between them (about an hour on a cold start, then only new ones; cached in `ids.json`).
+
+- **A source of the lists or a page that the catalogue does not carry is left out** of `baird.m3u`.
+  On 2026-12-03 every id in both shared lists went dead at once while the catalogue still had the
+  same channels live. Only a source already in the list when the catalogue was read is judged: one
+  that came in later stays until the next read (`REFRESH`).
+- **Live catalogue broadcasts named like a channel join it.** Names are compared after folding case,
+  accents, punctuation, spaces and quality tags (1080p, FHD, HD, 4K), and dropping what follows `|`
+  or `-->`. Every other word and number must be the same, so "M. LaLiga" joins "M+ LaLiga 1080p",
+  while "M+ LaLiga Hypermotion", "DAZN LaLiga 2" or "Sky Sport F1 [DE]" join nothing. A broadcast
+  goes to the channel of its resolution when the list has one, else to the first of that name: it
+  never creates a channel. It keeps the channel's guide id, logo and group.
+- **When the check cannot be made, nothing is left out**: the catalogue read failed, it came back
+  empty, or not every live broadcast has its content id yet (then the last complete check holds).
+
+The page shows, per channel, how many sources were left out and how many came from the catalogue.
+
 ## Keeping junk out
 
 Nothing reaches the list without a decision:
@@ -80,5 +101,6 @@ served from here because they are http URLs an https page refuses).
 
 - It reads only `acestream://` links in a page's HTML. A page that builds its links in JavaScript
   gives nothing, and adding it fails with "no acestream links". One page is one channel.
-- It does not check that a source plays; bifrost does, and orders dead ones last.
+- It does not check that a source plays; it only asks the catalogue whether it is live. bifrost tries
+  them and orders dead ones last.
 - No login of its own: like every tailnet-only page here, being on the tailnet is the access check.

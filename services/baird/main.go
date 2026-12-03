@@ -28,11 +28,13 @@ func main() {
 		engine: &engine{base: strings.TrimRight(getenv("ENGINE_URL", "http://aceserve:6878"), "/"), client: newClient(2 * time.Minute)},
 		web:    newClient(30 * time.Second),
 		kick:   make(chan pass, 1),
+		wake:   make(chan struct{}, 1),
 		lists:  getenv("UPSTREAM_FILE", "/upstream/upstream.json"),
 		player: os.Getenv("PLAYER_URL"),
 		keep:   keeping{For: duration("KEEP_DROPPED", "72h"), Max: maxKept},
 	}
 	go a.loop(refresh, listsEvery)
+	go a.translate(time.Second)
 
 	http.HandleFunc("/", a.index)
 	http.HandleFunc("/baird.m3u", a.list)
@@ -56,8 +58,9 @@ type app struct {
 	engine *engine
 	web    *http.Client
 	kick   chan pass
-	lists  string // the upstream lists file
-	player string // optional: who plays the list, asked which sources failed
+	wake   chan struct{} // the translator has infohashes to look at
+	lists  string        // the upstream lists file
+	player string        // optional: who plays the list, asked which sources failed
 	keep   keeping
 }
 
@@ -122,17 +125,10 @@ func (a *app) update(p pass) {
 		}
 		a.store.setCatalogue(c, err)
 	}
-
-	found := map[string]string{}
-	for _, h := range a.store.missingIDs() {
-		id, err := a.engine.contentID(h)
-		if err != nil {
-			log.Printf("baird: %s: %v", h, err)
-			continue
-		}
-		found[h] = id
+	select {
+	case a.wake <- struct{}{}:
+	default:
 	}
-	a.store.learnIDs(found)
 
 	if err := a.store.render(); err != nil {
 		log.Printf("baird: writing the list: %v", err)
@@ -140,6 +136,41 @@ func (a *app) update(p pass) {
 	a.store.mu.Lock()
 	log.Printf("baird: list has %d channels, %d sources", a.store.channels, a.store.sources)
 	a.store.mu.Unlock()
+}
+
+// translateBatch is how many new content ids are learnt before the list is written again with them.
+const translateBatch = 25
+
+// translate asks the engine for content ids one at a time, pausing between calls, so a cold start
+// of the whole catalogue neither floods the engine nor holds up the list.
+func (a *app) translate(pause time.Duration) {
+	for range a.wake {
+		found, failures := map[string]string{}, 0
+		for _, h := range a.store.missingIDs() {
+			id, err := a.engine.contentID(h)
+			if err != nil {
+				log.Printf("baird: %s: %v", h, err)
+				if failures++; failures == 3 {
+					break
+				}
+				continue
+			}
+			failures, found[h] = 0, id
+			if len(found) == translateBatch {
+				a.learn(found)
+				found = map[string]string{}
+			}
+			time.Sleep(pause)
+		}
+		a.learn(found)
+	}
+}
+
+func (a *app) learn(found map[string]string) {
+	if len(found) > 0 {
+		a.store.learnIDs(found)
+		a.poke(rebuild)
+	}
 }
 
 func (a *app) list(w http.ResponseWriter, r *http.Request) {
@@ -185,11 +216,14 @@ func (a *app) state(w http.ResponseWriter, r *http.Request) {
 		Logo    string `json:"logo,omitempty"`
 		Sources int    `json:"sources"`
 		Kept    int    `json:"kept"` // sources the upstream dropped and are still kept
+		Dead    int    `json:"dead,omitempty"`
+		Added   int    `json:"added,omitempty"`
 		Shown   bool   `json:"shown"`
 	}
 	listRows := make([]listRow, 0, len(s.listed))
 	for _, c := range s.listed {
-		r := listRow{Name: c.Name, Group: c.Group, Logo: c.Logo, Sources: len(c.Sources), Shown: s.shown(c)}
+		r := listRow{Name: c.Name, Group: c.Group, Logo: c.Logo, Sources: len(c.Sources), Shown: s.shown(c),
+			Dead: s.dead[c.Name], Added: s.added[c.Name]}
 		for _, src := range c.Sources {
 			if src.Seen.Before(s.upstreamAt) {
 				r.Kept++

@@ -286,7 +286,8 @@ function channels() {
   var cs = data.countries || [], cats = data.categories || [];
   var lists = data.lists.map(function (c) {
     return { kind: 'list', name: c.name, on: c.shown, logo: c.logo, live: c.sources, ruled: true, group: c.group || '',
-             sub: [c.group || 'No group', plural(c.sources, 'source', 'sources'), c.kept ? c.kept + ' dropped upstream, kept a while' : ''] };
+             sub: [c.group || 'No group', plural(c.sources, 'source', 'sources'), c.kept ? c.kept + ' dropped upstream, kept a while' : '',
+                   c.dead ? c.dead + ' not live, left out' : '', c.added ? c.added + ' live from the catalogue' : ''] };
   });
   var cat = data.catalogue.map(function (c) {
     var fits = c.available > 0 && (!cs.length || countriesOf(c).some(function (x) { return cs.indexOf(x) >= 0; }));
