@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"net/url"
@@ -24,7 +25,8 @@ func main() {
 	}
 
 	a := &app{
-		store:  openStore(dir),
+		store: openStore(dir),
+		// get_content_id takes up to 30 s to refuse an infohash, so the engine's timeout must stay above it.
 		engine: &engine{base: strings.TrimRight(getenv("ENGINE_URL", "http://aceserve:6878"), "/"), client: newClient(2 * time.Minute)},
 		web:    newClient(30 * time.Second),
 		kick:   make(chan pass, 1),
@@ -158,6 +160,11 @@ func (a *app) translate(pause time.Duration) {
 			if err != nil {
 				log.Printf("baird: %s: %v", h, err)
 				a.store.translateFailed(h)
+				if errors.Is(err, errCannotTranslate) {
+					inARow = 0
+					time.Sleep(pause)
+					continue
+				}
 				if inARow++; inARow == 3 {
 					resting = time.Now().Add(retryFailed)
 					break
@@ -230,14 +237,13 @@ func (a *app) state(w http.ResponseWriter, r *http.Request) {
 		Logo    string `json:"logo,omitempty"`
 		Sources int    `json:"sources"`
 		Kept    int    `json:"kept"` // sources the upstream dropped and are still kept
-		Dead    int    `json:"dead,omitempty"`
 		Added   int    `json:"added,omitempty"`
 		Shown   bool   `json:"shown"`
 	}
 	listRows := make([]listRow, 0, len(s.listed))
 	for _, c := range s.listed {
 		r := listRow{Name: c.Name, Group: c.Group, Logo: c.Logo, Sources: len(c.Sources), Shown: s.shown(c),
-			Dead: s.dead[c.Name], Added: s.added[c.Name]}
+			Added: s.added[c.Name]}
 		for _, src := range c.Sources {
 			if src.Seen.Before(s.upstreamAt) {
 				r.Kept++

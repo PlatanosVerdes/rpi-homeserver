@@ -3,7 +3,6 @@ package main
 import (
 	"regexp"
 	"strings"
-	"time"
 	"unicode"
 )
 
@@ -61,44 +60,6 @@ func resolutionOf(w string) (string, bool) {
 		return "", true
 	}
 	return "", false
-}
-
-// liveness judges nothing unless the last catalogue read worked and all its live broadcasts have ids.
-type liveness struct {
-	live map[string]bool // content ids of the catalogue's live broadcasts; nil judges nothing
-	at   time.Time       // when the catalogue was read
-}
-
-// dead: left out of a catalogue read after the source came in; a newer source is not judged yet.
-func (l liveness) dead(id string, firstSeen time.Time) bool {
-	return l.live != nil && firstSeen.Before(l.at) && !l.live[id]
-}
-
-// judge renews the verdict once every live broadcast of a catalogue read is translated or failed to;
-// until then the last one holds, so dropped sources do not come back while new ones are translated.
-func (s *store) judge() {
-	if s.catalogErr != "" || s.catalogAt.IsZero() {
-		s.judged = liveness{}
-		return
-	}
-	l := liveness{live: map[string]bool{}, at: s.catalogAt}
-	for _, e := range s.catalogue {
-		for _, it := range e.Items {
-			if it.Availability <= 0 {
-				continue
-			}
-			id := s.ids[it.Infohash]
-			if _, failed := s.failed[it.Infohash]; id == "" && !failed {
-				return
-			}
-			l.live[id] = true
-		}
-	}
-	delete(l.live, "")
-	if len(l.live) == 0 {
-		l.live = nil
-	}
-	s.judged = l
 }
 
 // target is a channel the list carries, which live catalogue broadcasts of the same name join.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -94,7 +95,7 @@ func (e *engine) catalogue() ([]entry, error) {
 					} `json:"icons"`
 				} `json:"results"`
 			} `json:"result"`
-			Error string `json:"error"`
+			Error engineError `json:"error"`
 		}
 		if err := e.get(fmt.Sprintf("/search?page_size=%d&page=%d", searchPageSize, page), &body); err != nil {
 			return nil, err
@@ -130,13 +131,13 @@ func (e *engine) contentID(infohash string) (string, error) {
 		Result *struct {
 			ContentID string `json:"content_id"`
 		} `json:"result"`
-		Error string `json:"error"`
+		Error engineError `json:"error"`
 	}
 	if err := e.get("/server/api?api_version=3&method=get_content_id&infohash="+url.QueryEscape(infohash), &body); err != nil {
 		return "", err
 	}
 	if body.Result == nil || body.Result.ContentID == "" {
-		return "", fmt.Errorf("get_content_id: %s", body.Error)
+		return "", fmt.Errorf("get_content_id: %w: %s", errCannotTranslate, body.Error)
 	}
 	return body.Result.ContentID, nil
 }
@@ -167,6 +168,28 @@ func (t *text) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*t = text(n.String())
+	return nil
+}
+
+// errCannotTranslate is the engine's own answer about one infohash, not an outage.
+var errCannotTranslate = errors.New("the engine cannot translate it")
+
+// engineError takes the engine's error as a string or as {"code": 0, "message": "..."}.
+type engineError string
+
+func (e *engineError) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		*e = engineError(s)
+		return nil
+	}
+	var o struct {
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(b, &o); err != nil {
+		return err
+	}
+	*e = engineError(o.Message)
 	return nil
 }
 

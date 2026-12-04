@@ -53,19 +53,15 @@ type store struct {
 	listsErr   string
 	ids        map[string]string    // infohash -> content id; they never change
 	failed     map[string]time.Time // infohashes the engine could not translate, and when
-	openedAt   time.Time
-	firstSeen  map[string]time.Time // when each id of the lists and pages came into the list; nil before the first render
-	judged     liveness             // the last catalogue whose live broadcasts all had ids
 	m3u        string
 	builtAt    time.Time
 	channels   int
 	sources    int
-	dead       map[string]int // per channel, sources left out as not live
 	added      map[string]int // per channel, live catalogue broadcasts added to it
 }
 
 func openStore(dir string) *store {
-	s := &store{dir: dir, ids: map[string]string{}, failed: map[string]time.Time{}, openedAt: time.Now()}
+	s := &store{dir: dir, ids: map[string]string{}, failed: map[string]time.Time{}}
 	readJSON(s.path("choices.json"), &s.choices)
 	readJSON(s.path("catalogue.json"), &s.catalogue)
 	readJSON(s.path("ids.json"), &s.ids)
@@ -167,7 +163,6 @@ func (s *store) pageResult(url string, ids []string, err error) {
 func (s *store) setCatalogue(c []entry, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	defer s.judge()
 	if err != nil {
 		s.catalogErr = err.Error()
 		return
@@ -177,39 +172,41 @@ func (s *store) setCatalogue(c []entry, err error) {
 }
 
 // missingIDs lists the infohashes the engine still has to translate: the picked ones, then live ones
-// named like a channel of the list, then the rest of the live ones, which only tell what is live.
+// named like a channel of the list.
 func (s *store) missingIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	channelKeys := map[string]bool{}
 	for _, t := range s.targets() {
-		channelKeys[t.key] = true
+		if t.key != "" {
+			channelKeys[t.key] = true
+		}
 	}
-	var picked, named, rest []string
+	var picked, named []string
 	queued := map[string]bool{}
+	wanted := func(infohash string) bool {
+		return s.ids[infohash] == "" && !queued[infohash] && time.Since(s.failed[infohash]) >= retryFailed
+	}
 	for _, e := range s.pickedEntries() {
 		for _, it := range e.Items {
-			if s.ids[it.Infohash] == "" && !queued[it.Infohash] {
+			if wanted(it.Infohash) {
 				queued[it.Infohash] = true
 				picked = append(picked, it.Infohash)
 			}
 		}
 	}
 	for _, e := range s.catalogue {
-		key, _ := nameKey(e.Name)
+		if key, _ := nameKey(e.Name); !channelKeys[key] {
+			continue
+		}
 		for _, it := range e.Items {
-			if it.Availability <= 0 || s.ids[it.Infohash] != "" || queued[it.Infohash] || time.Since(s.failed[it.Infohash]) < retryFailed {
-				continue
-			}
-			queued[it.Infohash] = true
-			if channelKeys[key] {
+			if it.Availability > 0 && wanted(it.Infohash) {
+				queued[it.Infohash] = true
 				named = append(named, it.Infohash)
-			} else {
-				rest = append(rest, it.Infohash)
 			}
 		}
 	}
-	return slices.Concat(picked, named, rest)
+	return slices.Concat(picked, named)
 }
 
 func (s *store) learnIDs(found map[string]string) {
@@ -222,14 +219,12 @@ func (s *store) learnIDs(found map[string]string) {
 		s.ids[k] = v
 		delete(s.failed, k)
 	}
-	s.judge()
 }
 
 func (s *store) translateFailed(infohash string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.failed[infohash] = time.Now()
-	s.judge()
 }
 
 func (s *store) saveIDs() {
@@ -325,31 +320,12 @@ func (s *store) targets() []target {
 }
 
 // render writes baird.m3u: the shown channels of the upstream lists as they wrote them, then the
-// pages, then the picked catalogue channels by name. Sources the catalogue shows dead are left out,
-// and live catalogue broadcasts named like a channel join it.
+// pages, then the picked catalogue channels by name. Live catalogue broadcasts named like a channel
+// join it.
 func (s *store) render() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	seen := map[string]time.Time{}
-	dead := map[string]int{}
-	alive := func(channel, id string) bool {
-		first, ok := s.firstSeen[id]
-		switch {
-		case ok:
-		case s.firstSeen == nil: // the first render follows the start's catalogue read, which judges it
-			first = s.openedAt
-		default:
-			first = now
-		}
-		seen[id] = first
-		if s.judged.dead(id, first) {
-			dead[channel]++
-			return false
-		}
-		return true
-	}
-
 	type source struct{ extinf, id string }
 	type channel struct {
 		name, line string // line: the extinf a broadcast added from the catalogue gets
@@ -363,20 +339,16 @@ func (s *store) render() error {
 		}
 		ch := channel{name: c.Name, line: sourceMarker.ReplaceAllString(c.Sources[0].Extinf, "")}
 		for _, src := range c.Sources {
-			if alive(c.Name, src.ID) {
-				ch.sources = append(ch.sources, source{src.Extinf, src.ID})
-				taken[src.ID] = true
-			}
+			ch.sources = append(ch.sources, source{src.Extinf, src.ID})
+			taken[src.ID] = true
 		}
 		chans = append(chans, ch)
 	}
 	for _, p := range s.choices.Pages {
 		ch := channel{name: p.Name, line: extinf(p.Name, p.Group, "")}
 		for _, id := range p.IDs {
-			if alive(p.Name, id) {
-				ch.sources = append(ch.sources, source{ch.line, id})
-				taken[id] = true
-			}
+			ch.sources = append(ch.sources, source{ch.line, id})
+			taken[id] = true
 		}
 		chans = append(chans, ch)
 	}
@@ -416,7 +388,7 @@ func (s *store) render() error {
 			sources++
 		}
 	}
-	s.firstSeen, s.dead, s.added = seen, dead, added
+	s.added = added
 	s.m3u, s.builtAt, s.channels, s.sources = b.String(), now, channels, sources
 	return writeFile(s.path("baird.m3u"), []byte(s.m3u))
 }
