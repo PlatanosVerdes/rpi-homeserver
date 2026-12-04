@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -308,5 +309,55 @@ func TestRetroIsTheDefaultSkin(t *testing.T) {
 	a.index(rec, httptest.NewRequest("GET", "/retro", nil))
 	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/" {
 		t.Fatalf("/retro: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestContentIDDecodesTheEngineErrorEitherWay(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ body, want string }{
+		{`{"result":null,"error":"bad infohash"}`, "bad infohash"},
+		{`{"result":null,"error":{"code":0,"message":"Cannot load transport file"}}`, "Cannot load transport file"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+			_, err := (&engine{base: srv.URL, client: srv.Client()}).contentID("h")
+			if !errors.Is(err, errCannotTranslate) || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}
+
+func TestRefusedInfohashesSettleWithoutRestingTheTranslator(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h := r.URL.Query().Get("infohash"); h != "good" {
+			w.Write([]byte(`{"result":null,"error":{"code":0,"message":"Cannot load transport file"}}`))
+			return
+		}
+		w.Write([]byte(`{"result":{"content_id":"c-good"}}`))
+	}))
+	defer srv.Close()
+	s := openStore(t.TempDir())
+	s.listed = []listed{{Name: "Qorvi Motor", Sources: []upstream{{ID: "x", Extinf: "#EXTINF:-1,Qorvi Motor"}}}}
+	var items []item
+	for _, h := range []string{"bad1", "bad2", "bad3", "bad4", "good"} {
+		items = append(items, item{Infohash: h, Availability: 1})
+	}
+	s.catalogue = []entry{{Name: "Qorvi Motor HD", Items: items}}
+	a := &app{store: s, engine: &engine{base: srv.URL, client: srv.Client()}, kick: make(chan pass, 1), wake: make(chan struct{}, 1)}
+	a.wake <- struct{}{}
+	close(a.wake)
+	a.translate(0)
+	if s.ids["good"] != "c-good" {
+		t.Fatalf("ids %v: three refusals rested the translator", s.ids)
+	}
+	if got := s.missingIDs(); len(got) != 0 {
+		t.Fatalf("a refused infohash is asked again at once: %v", got)
 	}
 }
