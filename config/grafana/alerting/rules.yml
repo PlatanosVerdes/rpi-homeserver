@@ -5,6 +5,8 @@ apiVersion: 1
 # here on 2026-08-26 and still woke the phone on 2026-09-01. Deleting one means naming it here.
 deleteRules:
   - orgId: 1
+    uid: homelab-path-limited-route-open
+  - orgId: 1
     uid: homelab-qbit-stalled-download
   - orgId: 1
     uid: homelab-seed-cleanup-failed
@@ -785,7 +787,7 @@ groups:
               refId: A
               instant: true
               editorMode: code
-              expr: 'probe_success{job!~"blackbox_access|blackbox_path_limited"} == bool 0'
+              expr: 'probe_success{job!~"blackbox_access|blackbox_public"} == bool 0'
           - refId: C
             datasourceUid: __expr__
             model:
@@ -835,20 +837,20 @@ groups:
               conditions:
                 - evaluator: { type: gt, params: [0] }
 
-      # A tailnet-only app with one public path (prometheus.probe.path-limited). Same comparison as
-      # the Access rule above: quiet when every public URL fails at once.
-      - uid: homelab-path-limited-route-open
-        title: 'Path-limited public route wrong'
+      # An app public with its own login (prometheus.probe.public). Same comparison as the Access
+      # rule above: quiet when every public URL fails at once.
+      - uid: homelab-public-route-broken
+        title: 'Public route with app login broken'
         condition: C
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: '{{ $labels.instance }} does not answer 404 from the internet'
+          summary: '{{ $labels.instance }} does not answer 200 from the internet'
           description: >-
-            This hostname should only let one path through the tunnel and answer 404 everywhere else.
-            A 200 means the whole app is public: check the tunnel route's path first. A 5xx or a
-            timeout means its route or DNS record is gone, so the phone app cannot report.
+            This hostname should reach the app's own login page through the tunnel. A 404 or a 5xx
+            means its tunnel route or DNS record is gone, so the phone app can neither open nor
+            report its location.
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -860,7 +862,7 @@ groups:
               instant: true
               editorMode: code
               expr: >-
-                (probe_success{job="blackbox_path_limited"} == bool 0)
+                (probe_success{job="blackbox_public"} == bool 0)
                 * on() group_left() (max(probe_success{job="blackbox", instance=~"https://.+"}) or on() vector(1))
           - refId: C
             datasourceUid: __expr__

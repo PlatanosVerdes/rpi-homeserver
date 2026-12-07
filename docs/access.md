@@ -8,7 +8,7 @@ one or more of them on purpose.
 | Door | How you get in | Who decides |
 | :--- | :--- | :--- |
 | **Tailnet** | Tailscale on. Pi-hole resolves `*.<domain>` to the Pi's Tailscale address, Caddy routes by name | Being on the tailnet. Most apps ask nothing more |
-| **Public, behind Access** | Any network, no VPN: Cloudflare's edge, Cloudflare Access, the tunnel, the Pi | Cloudflare asks for a login before anything reaches the house |
+| **Public, behind a login** | Any network, no VPN: Cloudflare's edge, Cloudflare Access, the tunnel, the Pi | Cloudflare asks for a login before anything reaches the house; an app whose client cannot do that login uses its own, with 2FA ([below](#an-app-public-with-its-own-login)) |
 | **Public, no login** | Any network | Nobody, on purpose: only for things that must be open, and each has its own guard |
 
 | App | Tailnet | Public |
@@ -16,7 +16,7 @@ one or more of them on purpose.
 | Seerr, muninn, sleipnir, subtitle-links (`subs`), torrent-drop (`drop`) | yes | behind Access |
 | Grafana | through Access | behind Access, its own application (see below) |
 | Deploy webhook | no | no login, `/hooks/deploy` only, HMAC-checked ([deploy.md](deploy.md)) |
-| Home Assistant | yes | `homa.<domain>` with no login, `/api/webhook/*` only, so the phone app reports its location without Tailscale; the rest answers 404 and `home.<domain>` has no public DNS ([below](#one-path-of-a-tailnet-only-app)) |
+| Home Assistant | yes | `homa.<domain>`, the whole app behind HA's own login with 2FA, so the phone app works without Tailscale; `home.<domain>` has no public DNS ([below](#an-app-public-with-its-own-login)) |
 | Companion repo apps | per app | some behind Access, some public by design (a public flight board, rate limited) |
 | Plex | yes, on its LAN address | no ([plex-remote-access.md](plex-remote-access.md)) |
 | bifrost, each node | yes | behind Access, its own application per node; only the page and its API pass the tunnel, streams answer 404. Viewers are invited from the page (bifrost's Share…), by email or by a one-use invite link; `/join` is a second Access app that admits anyone who signs in, and bifrost checks the link |
@@ -73,6 +73,47 @@ the request is sent down the tunnel.
    login or stops answering; it stays quiet when every public URL fails at once, which is the
    tunnel or a blocked Cloudflare range rather than the app.
 
+### An app public with its own login
+
+Access is the default, but it only works where the client can do its web login. Home Assistant's
+phone app cannot: it has no way to follow Access's redirect or send a service token. Keeping
+Tailscale on all day was the other answer, and it failed in practice: the iOS app showed
+"Connected" while the tunnel was dead, and with an exit node selected, DNS stopped reaching
+Pi-hole. So HA is public on `homa.<domain>` and its own login is the guard.
+
+That only holds if the login is a real one:
+
+1. **2FA on every user who can log in** (Profile, Security, multi-factor authentication). HA does
+   not enforce it; check `.storage/auth_module.totp` lists every non-system user.
+2. **The visitor's real address reaches HA.** The tunnel hands requests to Caddy from the Docker
+   gateway, so Caddy trusts private ranges and reads `Cf-Connecting-Ip` (the global `servers`
+   block in the Caddyfile). Without that, HA sees every visitor as the gateway, and its ban below
+   would lock everyone out at the first one.
+3. **HA bans an address after 5 failed logins** (`login_attempts_threshold` in the UI's HTTP
+   settings, kept in `.storage/http`). Bans live in `ip_bans.yaml`; delete a line there and
+   restart HA to lift one.
+4. **The tunnel route**: hostname `homa.<domain>`, service `https://localhost:443` with *Origin
+   Server Name* and *HTTP Host Header* set to the same hostname, so Caddy serves it and HA sees
+   Caddy as its trusted proxy. HA answers 400 to a proxy it does not trust, which is what pointing
+   the route at `localhost:8123` would be.
+5. **The probe**: a `prometheus.probe.public` label with a public URL that answers 200
+   (`/manifest.json`). "Public route with app login broken" fires when it stops answering and, like
+   the Access rule, stays quiet while every public URL fails at once.
+
+`home.<domain>` keeps no public record; `homa.<domain>` is a second Caddy site for the same app, and
+on the tailnet Pi-hole resolves it to the Pi like any other name.
+
+What it does not do:
+
+- **No country block.** It was left out on purpose, so the app keeps working abroad.
+- **No Cloudflare rate limit on the login.** The free plan allows one rate limiting rule, and the
+  companion repo's flight board uses it. HA's ban after 5 failures is the brake.
+- **It does not protect the webhooks.** `/api/webhook/<id>` needs no login: anyone with an id can
+  post as that device or trigger that automation. Give webhook triggers a long random id, or none.
+
+Undo: put the path `^/api/webhook/` back on the tunnel route (the app then only reports its
+location without Tailscale) and switch the label back to a probe that expects 404 at `/`.
+
 ## Public, no login
 
 Only what cannot sit behind a login:
@@ -80,40 +121,6 @@ Only what cannot sit behind a login:
 - **The deploy webhook.** GitHub cannot log in to Access, so it is public on one path and the
   receiver rejects anything without a valid HMAC signature ([deploy.md](deploy.md#security)).
 - **Apps that are public by design**, in the companion repo, each with its own rate limit.
-- **Home Assistant's webhooks**, so the phone app can report where it is ([below](#one-path-of-a-tailnet-only-app)).
-
-### One path of a tailnet-only app
-
-An app can stay on the tailnet and still open the one path a device needs from outside, when that
-device cannot do the Access login and keeping a VPN on all day is not an answer. Home Assistant is
-the example: the companion app posts its location to `/api/webhook/<id>`, and without Tailscale
-those posts never arrived, so leaving home was never seen.
-
-It fits when the path carries its own guard, independent of the network: a long random id in the
-URL (HA's webhooks), a signature (the deploy webhook), a token in a header. Without one, it does not
-fit; put the app behind Access instead.
-
-1. **A second hostname for the device** (`homa.<domain>` next to `home.<domain>`), as its own Caddy
-   site pointing at the same app. Pi-hole picks it up from the Caddyfile, so on the tailnet it is the
-   whole app; only public DNS sends it to the tunnel. The usual name keeps no public record at all,
-   and the device uses the new one as its external URL.
-2. **The tunnel route with a path**: hostname `homa.<domain>`, path `^/api/webhook/`, service
-   `https://localhost:443` with *Origin Server Name* and *HTTP Host Header* set to the same hostname,
-   so Caddy serves it and the app sees Caddy as its trusted proxy. HA answers 400 to a proxy it does
-   not trust, which is what pointing the route at `localhost:8123` would be. Every other path falls
-   through to the tunnel's catch-all 404.
-3. **The proxied DNS record**, which the dashboard creates with the route.
-4. **The probe**: a `prometheus.probe.path-limited` label with the public URL of `/`. It is healthy
-   only on the tunnel's 404, so "Path-limited public route wrong" fires both when the route lets
-   the whole app through (a 200) and when it stops reaching the tunnel. Like the Access rule, it
-   stays quiet while every public URL fails at once.
-
-What the path opens is everything served under it. For HA that is every webhook, including any
-automation with a webhook trigger: give those a random id too, or none at all. Holding the phone
-app's id lets someone post as the phone (locations, sensors, service calls), which is about as much
-as holding the phone.
-
-Undo: delete the route and the DNS record. Nothing on the Pi changes.
 
 ## What reaches the home address directly
 

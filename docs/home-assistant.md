@@ -83,9 +83,9 @@ a memory peak on top of HA itself; that is why `mem_limit` is 1536m and not less
 
 The companion app reports where the phone is, which is what arrive-home and leave-home rules use.
 Set its internal URL to the Pi's LAN address (`http://<STATIC_IP>:8123`) and its external URL to
-`https://homa.<domain>`. With Tailscale on, that name is the whole app, like `home.<domain>`. Without
-it, public DNS sends it to the tunnel, which lets only `/api/webhook/*` through: location updates
-arrive, the dashboards do not open ([access.md](access.md#one-path-of-a-tailnet-only-app)).
+`https://homa.<domain>`. That name is the whole app from anywhere: on the tailnet Pi-hole sends it to
+the Pi, elsewhere public DNS sends it through the tunnel, where HA's own login with 2FA is the guard
+([access.md](access.md#an-app-public-with-its-own-login)). A new user who can log in needs 2FA too.
 
 A person with both the app and a router tracker (nmap) is only ever placed *home* by the router
 tracker: when the app's last GPS fix says home, a phone missing from the Wi-Fi does not make the

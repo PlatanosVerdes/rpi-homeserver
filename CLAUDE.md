@@ -137,9 +137,10 @@ How the pass works, step by step: [docs/deploy.md](docs/deploy.md). The rules th
   record, and a `prometheus.probe.access` label with its public URL. Use one-level hostnames
   (`a-b.<domain>`): Cloudflare's free certificate does not cover `a.b.<domain>`.
 - Never a catch-all hostname on the tunnel. Public without Access only where the caller cannot log
-  in and the path has its own guard: the deploy webhook (HMAC) and Home Assistant's `/api/webhook/*`
-  (random ids), each limited to that path in the tunnel route. HA's is probed with
-  `prometheus.probe.path-limited` (docs/access.md).
+  in to Access: the deploy webhook (HMAC, limited to its path in the tunnel route) and Home
+  Assistant on `homa.<domain>` (the phone app cannot do the Access login), which relies on HA's own
+  login with 2FA, its ban after 5 failures and Caddy passing the real client IP. HA is probed with
+  `prometheus.probe.public` (docs/access.md).
 - Video never goes through Cloudflare. Media players stay on the tailnet and the LAN.
 - This repo is public: no account, zone, tunnel or Access application IDs, no AUDs, no emails, no
   addresses beyond what is already here. Those live in `.env` and the Cloudflare dashboard.

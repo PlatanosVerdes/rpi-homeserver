@@ -97,20 +97,20 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox-exporter:9115
 
-  # The public side of a tailnet-only app that opens a single path through the tunnel, from a
-  # container's `prometheus.probe.path-limited` label (the public URL of /, which must answer 404).
-  - job_name: 'blackbox_path_limited'
+  # A public hostname guarded by the app's own login rather than Access, from a container's
+  # `prometheus.probe.public` label (a public URL that must answer 200).
+  - job_name: 'blackbox_public'
     metrics_path: /probe
     params:
-      module: [http_path_limited]
+      module: [http_public_login]
     docker_sd_configs:
       - host: unix:///var/run/docker.sock
         refresh_interval: 30s
     relabel_configs:
-      - source_labels: [__meta_docker_container_label_prometheus_probe_path_limited]
+      - source_labels: [__meta_docker_container_label_prometheus_probe_public]
         regex: '(.+)'
         action: keep
-      - source_labels: [__meta_docker_container_label_prometheus_probe_path_limited]
+      - source_labels: [__meta_docker_container_label_prometheus_probe_public]
         target_label: __param_target
       - source_labels: [__param_target]
         target_label: instance
