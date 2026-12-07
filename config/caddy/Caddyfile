@@ -1,5 +1,11 @@
 {
     email {env.CADDY_EMAIL}
+    # Requests from the tunnel arrive from the Docker gateway; without this Caddy replaces the
+    # visitor's address with it, and HA's ip_ban would ban every public visitor at once.
+    servers {
+        trusted_proxies static private_ranges
+        client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+    }
 }
 
 # `log` in every site block writes an access log line per request to stderr as JSON, which
