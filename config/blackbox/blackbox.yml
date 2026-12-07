@@ -32,14 +32,14 @@ modules:
         - header: Location
           regexp: '^https://[^/]+\.cloudflareaccess\.com/'
 
-  # A tailnet-only app that opens one path to the internet (label prometheus.probe.path-limited),
-  # probed at / from the internet's side. Healthy is the tunnel's 404: anything else at / means the
-  # route lets more than its path through, or the hostname stopped reaching the tunnel.
-  http_path_limited:
+  # A public hostname that relies on the app's own login instead of Access (label
+  # prometheus.probe.public), probed from the internet's side. Healthy is the app's 200: a 404 or a
+  # 5xx means the tunnel route or the DNS record is gone.
+  http_public_login:
     prober: http
     timeout: 8s
     http:
-      valid_status_codes: [404]
+      valid_status_codes: [200]
       valid_http_versions: [HTTP/1.1, HTTP/2.0]
       follow_redirects: false
       preferred_ip_protocol: ip4

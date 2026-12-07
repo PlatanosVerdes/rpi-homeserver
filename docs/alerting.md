@@ -22,7 +22,7 @@ left behind kept serving frozen values as if they were live.
 - **disk-health** reads SMART and the spin state of every `sd*` disk once a minute without ever
   waking one ([disk-health.md](disk-health.md)).
 - **blackbox-exporter** probes every container with a `prometheus.probe` label from the inside, and
-  every `prometheus.probe.access` and `prometheus.probe.path-limited` label from the internet's side
+  every `prometheus.probe.access` and `prometheus.probe.public` label from the internet's side
   ([access.md](access.md)). No scrape
   job to edit for a new service ([add-service.md](add-service.md)).
 - **smokeping-prober** pings 1.1.1.1 and 8.8.8.8 once a second and keeps the round trips as

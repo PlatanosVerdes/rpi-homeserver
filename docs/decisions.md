@@ -3,6 +3,14 @@
 Ideas that were tried or weighed and turned down, with the reason, so they are not tried again the
 same way. Open work is in [PENDING.md](../PENDING.md).
 
+## Home Assistant from outside: mTLS and Access rejected, its own login instead
+
+The phone app cannot do the Cloudflare Access login. A client certificate (Cloudflare mTLS) works
+with the app, but every device that opens HA from outside needs the certificate installed, which was
+judged too much friction. A country block was dropped too, so the app keeps working abroad. What
+guards `homa.<domain>` is HA's login with 2FA and its ban after 5 failures
+([access.md](access.md#an-app-public-with-its-own-login)).
+
 ## Dependabot for image updates: Renovate instead
 
 Dependabot only reads literal tags in compose files and Dockerfiles. Every image here is
