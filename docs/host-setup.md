@@ -41,15 +41,15 @@ on the SD card.
 
 ## 4. Docker log limits
 
-`/etc/docker/daemon.json`, so no compose file needs a `logging:` block:
+The deploy installs `/etc/docker/daemon.json` from `config/docker/daemon.json`
+(`scripts/setup/install-docker-daemon.sh`), so no compose file needs a `logging:` block. It caps each
+container's log at three files of 10 MB, and pulls one layer at a time (`max-concurrent-downloads: 1`):
+the SD card holds Docker's images, and three layers unpacking at once kept it 100% busy for half an
+hour during a Home Assistant update, stalling everything else that lives on it.
 
-```json
-{ "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "3" } }
-```
-
-```bash
-sudo systemctl restart docker
-```
+The deploy only reloads Docker, which keeps every container running and applies the download limit.
+The log settings need `sudo systemctl restart docker`, which stops every container: on a new Pi run
+it once after the first deploy, and the deploy log warns whenever a change needs it again.
 
 This only bounds how far back `docker logs` reaches; VictoriaLogs keeps 30 days ([logging.md](logging.md)).
 

@@ -56,11 +56,13 @@ In order, with the reason where it is not obvious:
    `docker compose up -d --remove-orphans`, which pulls the new tag.
 10. **rpi-services**, the same steps from 3, skipped if the checkout is absent. Steps 5 to 8, except
     the Caddy reload, run for this repo only.
-11. **Host state**: `install-crontab.sh`, `install-logrotate.sh`, `install-udev.sh`.
+11. **Host state**: `install-crontab.sh`, `install-logrotate.sh`, `install-udev.sh`,
+    `install-docker-daemon.sh`.
 12. **Sync scripts**, after compose because the apps must be up. What each writes is in
     [architecture.md](architecture.md#what-can-overwrite-what).
-13. **Daily prune** of images and week-old build cache, then **metrics** to Pushgateway: a status per
-    repo right after each one deploys (`deploy_repo_last_status`), then the overall
+13. **Daily prune** of every image no container uses that was built over a week ago, and of
+    week-old build cache, then **metrics** to Pushgateway: a status per repo right after each one
+    deploys (`deploy_repo_last_status`), then the overall
     `deploy_last_status` and the trigger. The "Deploy failing" alert and the
     Deploy Monitor dashboard read them.
 
