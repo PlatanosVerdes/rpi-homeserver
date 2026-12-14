@@ -24,3 +24,8 @@ rest_command:
       Authorization: !secret traccar_api_auth
     content_type: application/json
     payload: '{"id": {{ command_id | int }}, "deviceId": {{ device_id | int }}}'
+
+# Parts of the rooms a robot vacuum pass skipped (someone standing there, a bag on the floor), as
+# zones to clean again. Scripts pass the vacuum's object id and --since; see docs/home-assistant.md.
+shell_command:
+  robot_cobertura: "python3 /config/robot/coverage.py --vacuum {{ vacuum }} --since {{ since }}"

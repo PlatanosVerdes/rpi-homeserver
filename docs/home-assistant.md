@@ -92,6 +92,35 @@ tracker: when the app's last GPS fix says home, a phone missing from the Wi-Fi d
 person leave. So a stale app keeps the house occupied forever, which is what happened before the
 webhook was public.
 
+## Cleaning again what a robot vacuum skipped
+
+A robot vacuum driven by the `dreame_vacuum` integration goes around whatever is in its way: a
+person standing in the hall, a bag on the floor. The integration keeps a history map of every pass,
+with the path the robot drove, and `config/homeassistant/robot/coverage.py` (mounted read-only at
+`/config/robot`) turns that into zones to clean again:
+
+- It draws the path, widened to the robot's 35 cm, over each room the pass cleaned.
+- It compares that with a reference per room and per mode (vacuum or mop): the share of recent
+  passes that covered each 5 cm cell. A cell counts when at least half of them did, so corners the
+  robot never reaches, or the floor under a sofa, are not reported every time.
+- A missed patch of at least 0.3 m² becomes a zone, padded by 25 cm. The pass is then added to the
+  reference, with a weight of a fifth.
+
+HA calls it through `shell_command.robot_cobertura` with the vacuum's object id and the time the pass
+started. It prints `{"ready": false}` until the newest history entry is that pass and its map can be
+downloaded, which can take a minute after the pass ends, so the caller retries. It fetches the map
+from HA's own API with a long-lived token stored as `robot_coverage_token` in `secrets.yaml`, and
+keeps the reference in `appdata/homeassistant/robot_coverage/reference.npz`. The first time, and
+after a new map of the house, build the reference from the passes the robot remembers:
+
+```bash
+docker exec homeassistant python3 /config/robot/coverage.py --vacuum <object id> --bootstrap
+```
+
+What it does not do: decide when to clean again (the scripts that start the passes do), look at a
+zone pass or a pass that did not finish, or tell a person from a closed door. A room the robot could
+not enter at all shows up as `blocked_rooms` in the history entry instead.
+
 ## What it does not do
 
 - **No add-ons.** Mosquitto, Zigbee2MQTT, Piper or Whisper would each be a service of their own in
