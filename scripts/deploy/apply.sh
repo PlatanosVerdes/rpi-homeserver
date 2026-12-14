@@ -606,6 +606,8 @@ bash "$PROJECT_DIR/scripts/setup/install-logrotate.sh" 2>&1 | while IFS= read -r
 # And the udev rules, today only the media disks' readahead
 bash "$PROJECT_DIR/scripts/setup/install-udev.sh" 2>&1 | while IFS= read -r line; do log "[udev] $line"; done
 
+bash "$PROJECT_DIR/scripts/setup/install-docker-daemon.sh" 2>&1 | while IFS= read -r line; do log "[docker] $line"; done
+
 # Converge Radarr/Sonarr custom formats and quality profiles to config/arr/. These are built by
 # hand through each app's own UI and live only in its appdata database, so without this a lost
 # Pi silently loses them. Needs both apps up, hence running here rather than before compose.
@@ -656,7 +658,8 @@ if [[ ! -f "$PRUNE_MARKER" ]] || find "$PRUNE_MARKER" -mmin +1380 -print 2>/dev/
     log "Cleaning up unused Docker images (daily)..."
     # No sudo: the deploy user is in the docker group, and one less sudo is one less thing
     # that breaks depending on who invoked the script
-    docker image prune -f > /dev/null
+    # -a: every image no container uses, not only untagged ones; images built this week stay
+    docker image prune -af --filter until=168h > /dev/null
     # `image prune` does not touch the build cache, which every build made on this Pi lands in.
     # A week is kept so the next deploy still hits warm layers.
     log "Cleaning up build cache older than a week (daily)..."
