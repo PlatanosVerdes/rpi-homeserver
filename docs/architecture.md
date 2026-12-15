@@ -156,7 +156,7 @@ schedule), `ci/` (GitHub Actions). The cron lines are in `scripts/crontab`.
 | tracker-control (service) | Reads each tracker account and moves Prowlarr's freeleech filter, Radarr's `requiredFlags` and autobrr's grab rate from the headroom: [private-trackers.md](private-trackers.md#the-control-loop). One reader per site; the parsing is deliberately dumb about markup. Also puts qBittorrent on its alternative limits while anything plays on Jellyfin: [private-trackers.md](private-trackers.md#quiet-while-watching) |
 | `setup/install-crontab.sh` | Merges both repos' cron fragments, installs only if it differs, prints the diff |
 | `setup/install-logrotate.sh` | Installs the rotation policy root-owned 0644, because logrotate silently ignores anything else |
-| `setup/install-docker-daemon.sh` | Installs `daemon.json` and reloads Docker; never restarts it, since that stops every container, and warns when a changed key needs it |
+| `setup/install-docker-daemon.sh` | Installs `daemon.json` and warns that it applies on the next Docker restart; never reloads Docker (on 29.x that breaks `host-gateway`) nor restarts it (that stops every container) |
 | `recovery/rebuild-service.sh` | Rebuilds one compose service from scratch, by hand. For one CI publishes, this is the build-from-source fallback ([service-images.md](service-images.md)) |
 | `recovery/recovery-status.sh` | After a rebuild, what no API can do: the Plex claim and Jellyfin's wizard, plus a check that Grafana's database is in WAL mode |
 | `sync/arr-config.sh` | Custom formats then quality profiles, in that order: profiles score formats by name and the id only exists once the format does |

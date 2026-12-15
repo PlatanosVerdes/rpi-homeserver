@@ -47,9 +47,12 @@ container's log at three files of 10 MB, and pulls one layer at a time (`max-con
 the SD card holds Docker's images, and three layers unpacking at once kept it 100% busy for half an
 hour during a Home Assistant update, stalling everything else that lives on it.
 
-The deploy only reloads Docker, which keeps every container running and applies the download limit.
-The log settings need `sudo systemctl restart docker`, which stops every container: on a new Pi run
-it once after the first deploy, and the deploy log warns whenever a change needs it again.
+The deploy only installs the file and never reloads or restarts Docker. A restart stops every
+container, and a reload (`systemctl reload docker`) is worse than it looks: on Docker 29 it leaves
+`host-gateway` unresolved, so every container created after it gets `invalid IP host.docker.internal`
+in its `/etc/hosts` and Prometheus loses every host-network target. So the file takes effect on the
+next `sudo systemctl restart docker` or reboot: on a new Pi run it once after the first deploy, and the
+deploy log warns whenever a change is waiting for it.
 
 This only bounds how far back `docker logs` reaches; VictoriaLogs keeps 30 days ([logging.md](logging.md)).
 
