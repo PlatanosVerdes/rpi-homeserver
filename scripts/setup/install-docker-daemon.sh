@@ -1,6 +1,7 @@
 #!/bin/bash
 # Install /etc/docker/daemon.json from config/docker/daemon.json; called from apply.sh.
-# Only reloads: a restart stops every container, so keys that need one are reported, not applied.
+# Never reloads or restarts Docker: on 29.x a reload leaves host-gateway unresolved for every container
+# created after it, and a restart stops every container. The file takes effect on the next restart.
 
 set -euo pipefail
 
@@ -19,24 +20,5 @@ fi
 python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$SRC" ||
     { echo "WARNING: $SRC is not valid JSON, not installed" >&2; exit 1; }
 
-needs_restart=$(sudo cat "$DST" 2>/dev/null | python3 -c '
-import json, sys
-reloadable = {"debug", "labels", "live-restore", "max-concurrent-downloads",
-              "max-concurrent-uploads", "max-download-attempts", "default-runtime",
-              "runtimes", "authorization-plugins", "insecure-registries",
-              "registry-mirrors", "shutdown-timeout"}
-try:
-    old = json.load(sys.stdin)
-except ValueError:
-    old = {}
-new = json.load(open(sys.argv[1]))
-print(" ".join(sorted(k for k in old.keys() | new.keys()
-                      if old.get(k) != new.get(k) and k not in reloadable)))
-' "$SRC")
-
 sudo install -o root -g root -m 644 "$SRC" "$DST"
-sudo systemctl reload docker
-echo "daemon.json installed and reloaded"
-if [[ -n "$needs_restart" ]]; then
-    echo "WARNING: $needs_restart only apply after 'sudo systemctl restart docker', which stops every container" >&2
-fi
+echo "WARNING: daemon.json installed; it applies after 'sudo systemctl restart docker', which stops every container" >&2
