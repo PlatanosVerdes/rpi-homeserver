@@ -35,6 +35,7 @@ services:
       - TZ=${TZ}
     volumes:
       - ${APP_CONFIG_PATH}/jellyfin:/config
+      - ${JELLYFIN_TRANSCODE_PATH:-${APP_CONFIG_PATH}/jellyfin/cache/transcodes}:/config/cache/transcodes
       - ${DATA_ROOT}:/data
     # On the host network, so the live stream URL Jellyfin hands to a TV carries the LAN address and
     # not the container's, which TVs cannot reach. bifrost stays known by name, on its loopback port.

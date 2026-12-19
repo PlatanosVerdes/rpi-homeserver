@@ -137,6 +137,19 @@ To undo it: `journalctl --relinquish-var`, `umount /var/log/journal`, remove the
 `appdata/` bind mounts for services running as `1000:1000` are created and chowned by the deploy.
 After restoring or copying `appdata` by hand, run `sudo chown -R $USER:$USER ~/rpi-homeserver/appdata`.
 
+**Jellyfin's transcode directory belongs on a data disk.** Jellyfin buffers every Live TV channel
+there for as long as it plays (one match is several GB) and writes transcodes there too. On the SD
+card that write stream saturates the card and the whole Pi stalls on I/O wait, Jellyfin first.
+Create the directory on one disk and name it in `JELLYFIN_TRANSCODE_PATH`:
+
+```bash
+sudo install -d -o 1000 -g 1000 /mnt/disk1/jellyfin-transcodes
+```
+
+The deploy does not create it, since it lives outside `appdata`: a missing directory is created by
+Docker as root and Jellyfin cannot write to it. Nothing in it outlives a playback, so it is not
+backed up. A single disk rather than the mergerfs pool keeps a FUSE hop out of every write.
+
 ## 8. First start and cron
 
 ```bash
