@@ -150,6 +150,20 @@ The deploy does not create it, since it lives outside `appdata`: a missing direc
 Docker as root and Jellyfin cannot write to it. Nothing in it outlives a playback, so it is not
 backed up. A single disk rather than the mergerfs pool keeps a FUSE hop out of every write.
 
+**A USB disk that drops off the bus.** Some USB-SATA bridges reset under load in UAS mode and take
+the Pi 4's whole USB controller with them: `uas_eh_abort_handler` in `dmesg`, then `xHCI host
+controller not responding, assume dead`, and the disk is gone until a reboot. The JMicron JMS578
+(`152d:0578`) does this. Turning UAS off for that bridge fixes it, at a speed cost no media or
+buffer workload notices. Put the bridge's id (from `lsusb`) in `.env`:
+
+```bash
+USB_STORAGE_QUIRKS=152d:0578:u
+```
+
+The deploy writes it into `cmdline.txt` and it applies on the next reboot; `dmesg` then says
+`UAS is ignored for this device, using usb-storage instead`. A modprobe.d option would not work:
+usb-storage is built into the kernel.
+
 ## 8. First start and cron
 
 ```bash

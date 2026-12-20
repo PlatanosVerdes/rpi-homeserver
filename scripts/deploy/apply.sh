@@ -608,6 +608,8 @@ bash "$PROJECT_DIR/scripts/setup/install-udev.sh" 2>&1 | while IFS= read -r line
 
 bash "$PROJECT_DIR/scripts/setup/install-docker-daemon.sh" 2>&1 | while IFS= read -r line; do log "[docker] $line"; done
 
+bash "$PROJECT_DIR/scripts/setup/install-usb-quirks.sh" 2>&1 | while IFS= read -r line; do log "[usb-quirks] $line"; done
+
 # Converge Radarr/Sonarr custom formats and quality profiles to config/arr/. These are built by
 # hand through each app's own UI and live only in its appdata database, so without this a lost
 # Pi silently loses them. Needs both apps up, hence running here rather than before compose.
