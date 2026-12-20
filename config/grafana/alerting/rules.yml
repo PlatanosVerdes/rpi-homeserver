@@ -290,6 +290,45 @@ groups:
               conditions:
                 - evaluator: { type: gt, params: [0] }
 
+      # The SSD holds only Jellyfin's Live TV buffer (JELLYFIN_TRANSCODE_PATH). The SD fallback under
+      # the mount point only works at boot, so a disk lost while running breaks every channel. ext4
+      # keeps answering statfs from memory after the disk is gone, hence the check on the disk itself.
+      - uid: homelab-streamhalla-ssd-lost
+        title: 'streamhalla, buffer SSD lost'
+        condition: C
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: streamhalla's /mnt/ssd is not mounted, failing, or its disk (sda) is gone
+          description: >-
+            Live TV on streamhalla cannot buffer, so channels fail to start. Usually the USB-SATA
+            bridge dropped off the bus: `ssh streamhalla 'dmesg | tail -30; lsblk'`. A reboot brings
+            it back; if it is unplugged on purpose, Jellyfin falls back to the SD after that reboot.
+        noDataState: OK
+        execErrState: KeepLast
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus-streamhalla
+            model:
+              refId: A
+              instant: true
+              editorMode: code
+              expr: >-
+                absent(node_filesystem_size_bytes{mountpoint="/mnt/ssd"})
+                or absent(node_disk_read_bytes_total{device="sda"})
+                or max(node_filesystem_device_error{mountpoint="/mnt/ssd"} + node_filesystem_readonly{mountpoint="/mnt/ssd"}) > bool 0
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
       # streamhalla runs no Grafana of its own. Offline is read from the raspi's Tailscale view, since
       # its own Prometheus is unreachable then; the rest query it and stay quiet while it is (KeepLast).
       - uid: homelab-streamhalla-offline
