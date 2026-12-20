@@ -57,7 +57,7 @@ In order, with the reason where it is not obvious:
 10. **rpi-services**, the same steps from 3, skipped if the checkout is absent. Steps 5 to 8, except
     the Caddy reload, run for this repo only.
 11. **Host state**: `install-crontab.sh`, `install-logrotate.sh`, `install-udev.sh`,
-    `install-docker-daemon.sh`.
+    `install-docker-daemon.sh`, `install-usb-quirks.sh`.
 12. **Sync scripts**, after compose because the apps must be up. What each writes is in
     [architecture.md](architecture.md#what-can-overwrite-what).
 13. **Daily prune** of every image no container uses that was built over a week ago, and of

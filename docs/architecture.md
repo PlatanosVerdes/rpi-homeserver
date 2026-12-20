@@ -103,6 +103,7 @@ compose file and no `.env` captures it, so without this a lost disk silently los
 | `scripts/setup/install-logrotate.sh` | every deploy | `/etc/logrotate.d` | `config/logrotate/rpi-homeserver` |
 | `scripts/setup/install-udev.sh` | every deploy | `/etc/udev/rules.d` | `config/udev/*.rules` |
 | `scripts/setup/install-docker-daemon.sh` | every deploy | `/etc/docker/daemon.json` | `config/docker/daemon.json` |
+| `scripts/setup/install-usb-quirks.sh` | every deploy | `cmdline.txt` (`usb-storage.quirks=` only) | `USB_STORAGE_QUIRKS` in `.env` |
 | the tracker-control service | its own loop, every 30 min | Prowlarr, Radarr, autobrr | the measured ratio headroom |
 | qbit-manage | hourly | tags, share limits, deletes into the recycle bin | `config/qbit-manage/config.yml` |
 | `scripts/ops/cutoff-search.sh` | not scheduled since 2026-08-24 | nothing, triggers a search | Radarr's own Wanted list |
@@ -157,6 +158,7 @@ schedule), `ci/` (GitHub Actions). The cron lines are in `scripts/crontab`.
 | `setup/install-crontab.sh` | Merges both repos' cron fragments, installs only if it differs, prints the diff |
 | `setup/install-logrotate.sh` | Installs the rotation policy root-owned 0644, because logrotate silently ignores anything else |
 | `setup/install-docker-daemon.sh` | Installs `daemon.json` and warns that it applies on the next Docker restart; never reloads Docker (on 29.x that breaks `host-gateway`) nor restarts it (that stops every container) |
+| `setup/install-usb-quirks.sh` | Keeps `USB_STORAGE_QUIRKS` as `usb-storage.quirks=` in the kernel command line (usb-storage is built in, so modprobe.d is not read). Touches only that parameter, refuses a result without `root=`, never reboots; does nothing when the variable is unset |
 | `recovery/rebuild-service.sh` | Rebuilds one compose service from scratch, by hand. For one CI publishes, this is the build-from-source fallback ([service-images.md](service-images.md)) |
 | `recovery/recovery-status.sh` | After a rebuild, what no API can do: the Plex claim and Jellyfin's wizard, plus a check that Grafana's database is in WAL mode |
 | `sync/arr-config.sh` | Custom formats then quality profiles, in that order: profiles score formats by name and the id only exists once the format does |
