@@ -97,3 +97,24 @@ shortens ([private-trackers.md](private-trackers.md#c411)).
 
 Prowlarr's predecessor. Prowlarr is already here, and cross-seed and autobrr integrate with it
 directly.
+
+## Live TV without Jellyfin's buffer file: rejected
+
+Jellyfin copies every Live TV channel into its transcode directory for as long as it plays, a few
+GB an hour, because the M3U tuner has `AllowStreamSharing` on. Turning it off does stop the file,
+but then Jellyfin hands the client the tuner's own URL (`http://bifrost:6879/channel/...`) to play
+directly, and a TV cannot resolve that name or reach bifrost's loopback port. Checked through the
+PlaybackInfo API: with sharing on the client gets `http://<LAN IP>:8096/LiveTv/LiveStreamFiles/...`,
+with it off the bifrost URL. The buffer goes to a data disk instead (`JELLYFIN_TRANSCODE_PATH`,
+[host-setup.md](host-setup.md#7-directories-the-containers-expect)).
+
+## Running a node's Docker data from a USB SSD: postponed
+
+Moving `/var/lib/docker`, `/var/lib/containerd` and `appdata` onto a USB SSD with bind mounts (the
+SD copies left underneath as a fallback) was tried on a node with only an SD card. During the 2 GB
+copy of the containerd store the SSD dropped off the bus, Docker could not start, and the node was
+down until the bind mounts were removed and it rebooted from the SD. The cause was the enclosure's
+JMS578 bridge in UAS mode (`USB_STORAGE_QUIRKS` fixes it now), but the gain is small: with the Live
+TV buffer already on the SSD the SD card writes about 1 GB a day, which it lasts years at. Booting
+the whole system from the SSD is the same trade with no SD left to fall back to, and is best done
+with someone next to the Pi.
