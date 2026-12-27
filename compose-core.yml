@@ -158,6 +158,7 @@ services:
       - ${APP_CONFIG_PATH}/homeassistant:/config
       - ${CONFIG_ROOT}/homeassistant/configuration.yaml:/config/configuration.yaml:ro
       - ${CONFIG_ROOT}/homeassistant/robot:/config/robot:ro
+      - ${CONFIG_ROOT}/homeassistant/network:/config/network:ro
     network_mode: host
 
   # --- TRACCAR (GPS tracker server) ---

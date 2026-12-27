@@ -29,3 +29,26 @@ rest_command:
 # zones to clean again. Scripts pass the vacuum's object id and --since; see docs/home-assistant.md.
 shell_command:
   robot_cobertura: "python3 /config/robot/coverage.py --vacuum {{ vacuum }} --since {{ since }}"
+
+# Who is on the LAN, and whether there is a phone that is not in network_devices.json;
+# see docs/home-assistant.md.
+command_line:
+  - sensor:
+      name: Dispositivos en la red
+      unique_id: network_devices
+      command: "python3 /config/network/devices.py $(ip -4 route show dev eth0 scope link | cut -d' ' -f1 | head -1)"
+      scan_interval: 60
+      command_timeout: 45
+      value_template: "{{ value_json.count }}"
+      json_attributes: [connected, guests]
+      unit_of_measurement: dispositivos
+      icon: mdi:lan
+
+template:
+  - binary_sensor:
+      - name: Invitado en la red
+        unique_id: network_guest
+        icon: mdi:account-question
+        availability: "{{ state_attr('sensor.dispositivos_en_la_red', 'guests') is not none }}"
+        state: "{{ state_attr('sensor.dispositivos_en_la_red', 'guests') | count > 0 }}"
+        delay_on: "00:02:00"
