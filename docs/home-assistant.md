@@ -121,6 +121,31 @@ What it does not do: decide when to clean again (the scripts that start the pass
 zone pass or a pass that did not finish, or tell a person from a closed door. A room the robot could
 not enter at all shows up as `blocked_rooms` in the history entry instead.
 
+## Who is on the network
+
+`sensor.dispositivos_en_la_red` counts the devices on the LAN, from an ARP scan every minute
+(`config/homeassistant/network/devices.py`, mounted read-only at `/config/network`). Its `connected`
+attribute has the name, IP and connection time of each one, and `guests` the names of the
+phones that do not belong to the house. `binary_sensor.invitado_en_la_red` is on when there has been a guest for two
+minutes; an automation can use it to leave a holiday mode, for example.
+
+The devices of the house are in `appdata/homeassistant/network_devices.json`, not in git. A phone
+that is not there is a guest, and so is a named device marked as such. Any other new device is only
+listed, with `known: false`. A phone is an address with the "locally administered" bit (the random one
+phones use, and some laptops and tablets) or a phone maker's. The next scan reads the changes:
+
+```json
+{
+  "aa:bb:cc:dd:ee:ff": "Living room TV",
+  "11:22:33:44:55:66": {"name": "Grandma's phone", "guest": true}
+}
+```
+
+Without that file the script fails and both entities are unavailable, instead of calling every phone a
+guest. A device counts as connected until it has been silent for 15 minutes, because phones sleep
+through scans. A phone that rotates its private Wi-Fi address becomes a guest again: set it to
+*Fixed* for this network.
+
 ## What it does not do
 
 - **No add-ons.** Mosquitto, Zigbee2MQTT, Piper or Whisper would each be a service of their own in
