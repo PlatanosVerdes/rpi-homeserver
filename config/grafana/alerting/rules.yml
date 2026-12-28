@@ -1634,11 +1634,12 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: The Wallapop session cannot mint a token any more
+          summary: 'The Wallapop session cannot mint a token any more{{ with $labels.account }} ({{ . }}){{ end }}'
           description: >-
             Listings stay expired until a new session cookie is imported:
-            docker exec wallapop-catalogue wallapop-catalogue session import --cookie VALUE, taking
-            __Secure-next-auth.session-token from the browser.
+            docker exec wallapop-catalogue wallapop-catalogue session import --cookie VALUE (and
+            --account NAME when there are several), taking __Secure-next-auth.session-token from the
+            browser.
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -1667,7 +1668,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: The Wallapop session has less than three days left
+          summary: 'The Wallapop session has less than three days left{{ with $labels.account }} ({{ . }}){{ end }}'
           description: >-
             The cookie renews itself on every pass, so this means the passes stopped renewing it
             or the 30 day ceiling is close. Reimport it before it runs out. Exact days left are in
@@ -1702,7 +1703,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Two Wallapop passes in a row have failed
+          summary: 'Two Wallapop passes in a row have failed{{ with $labels.account }} ({{ . }}){{ end }}'
           description: >-
             The listings are not being reactivated. Check the container logs for the failing call:
             the endpoints are overridable through WALLA_PATH_ITEMS and WALLA_PATH_REACTIVATE, so a
@@ -1738,7 +1739,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: No Wallapop pass in over two days
+          summary: 'No Wallapop pass in over two days{{ with $labels.account }} ({{ . }}){{ end }}'
           description: >-
             The container answers but is not doing the round. Check its logs and whether the
             interval ticker is still running.
