@@ -1764,6 +1764,40 @@ groups:
               conditions:
                 - evaluator: { type: gt, params: [0] }
 
+      - uid: homelab-wallapop-inbox-not-read
+        title: 'Wallapop messages not being read'
+        condition: C
+        # The inbox is read every two minutes. A dead session stops it too, but has its own rule.
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Catapop has not read the Wallapop messages for over an hour{{ with $labels.account }} ({{ . }}){{ end }}'
+          description: >-
+            New messages, offers and sales are not reaching Telegram, although the container is up.
+            Look at its logs and at wallapop_inbox_failures, the rounds failed in a row. If
+            it is urgent, look at the Wallapop app meanwhile.
+        noDataState: OK
+        execErrState: KeepLast
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              editorMode: code
+              expr: '((time() - wallapop_inbox_last_read_timestamp) > bool 3600) unless on(account) (wallapop_last_run_status == 2)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
       - uid: homelab-transcode-video
         title: 'Video is being re-encoded'
         condition: C
