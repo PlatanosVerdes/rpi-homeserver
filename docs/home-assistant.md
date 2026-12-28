@@ -20,8 +20,9 @@ price is no Supervisor, so no add-ons (see [What it does not do](#what-it-does-n
 
 Everything under `appdata/` is in the nightly backup ([backups.md](backups.md)). Device passwords
 and tokens are typed into the UI once and kept in `.storage`; they are not read from `.env`.
-A token that `configuration.yaml` needs (a `rest_command` header, for example) goes in
-`appdata/homeassistant/secrets.yaml` and is referenced with `!secret`; the file is not in git.
+A token that `configuration.yaml` or a script needs (a `rest_command` header, for example) goes in
+`.env` ([secrets.md](secrets.md)), reaches the container through `environment` in
+`compose-core.yml`, and is referenced with `!env_var`. There is no `secrets.yaml`.
 
 `configuration.yaml` is read-only on purpose: the UI cannot edit it anyway, and a hand edit inside
 the container would be lost on the next recreate. The container's entrypoint creates the three
@@ -109,7 +110,7 @@ with the path the robot drove, and `config/homeassistant/robot/coverage.py` (mou
 HA calls it through `shell_command.robot_cobertura` with the vacuum's object id and the time the pass
 started. It prints `{"ready": false}` until the newest history entry is that pass and its map can be
 downloaded, which can take a minute after the pass ends, so the caller retries. It fetches the map
-from HA's own API with a long-lived token stored as `robot_coverage_token` in `secrets.yaml`, and
+from HA's own API with a long-lived token stored as `HOMEASSISTANT_ROBOT_COVERAGE_TOKEN` in `.env`, and
 keeps the reference in `appdata/homeassistant/robot_coverage/reference.npz`. The first time, and
 after a new map of the house, build the reference from the passes the robot remembers:
 
