@@ -17,6 +17,17 @@ modules:
       follow_redirects: false
       preferred_ip_protocol: ip4
 
+  # Reads the certificate a container serves on 443 for the name in its `prometheus.probe.tls` label.
+  # Unverified so an expired one still reports its date. TCP, to stay out of Caddy's access log.
+  tls_certificate:
+    prober: tcp
+    timeout: 8s
+    tcp:
+      preferred_ip_protocol: ip4
+      tls: true
+      tls_config:
+        insecure_skip_verify: true
+
   # A public hostname behind Cloudflare Access (label prometheus.probe.access). Healthy means
   # Access is in front and sends a stranger to its login: a 302 to the team's cloudflareaccess.com.
   # A 200 here would be worse than a failure, since it means the app answers without a login.

@@ -837,6 +837,74 @@ groups:
               conditions:
                 - evaluator: { type: gt, params: [0] }
 
+      # ddns.py runs every 5 minutes with the token Caddy renews certificates with, so a revoked token
+      # shows here within the hour instead of when the certificates run out.
+      - uid: homelab-ddns-stale
+        title: 'Home DNS record not being updated'
+        condition: C
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The home IP updater has not succeeded for over 30 minutes'
+          description: >-
+            Check ddns.log on the Pi. A 403 means Cloudflare refuses CF_API_TOKEN, and Caddy cannot renew
+            certificates either: create a new token (DNS Write and Zone Read, no IP filter) and store it in
+            the secrets repo.
+        noDataState: OK
+        execErrState: KeepLast
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              editorMode: code
+              expr: '(time() - ddns_last_success_timestamp_seconds) > bool 1800'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
+      # Caddy renews with about 30 days left, so 21 means it has been failing for more than a week.
+      - uid: homelab-certificate-expiring
+        title: 'Certificate not being renewed'
+        condition: C
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The certificate {{ $labels.service }} serves for {{ $labels.instance }} expires soon'
+          description: >-
+            Less than 21 days left. Caddy renews every hostname the same way, so expect the rest to follow.
+            Check `docker logs caddy` for tls.renew errors.
+        noDataState: OK
+        execErrState: KeepLast
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              editorMode: code
+              expr: '(probe_ssl_earliest_cert_expiry{job="blackbox_tls"} - time()) < bool 21 * 86400'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
       # The public way in to an app behind Cloudflare Access (prometheus.probe.access). It shares the
       # Cloudflare IPs with every other public URL here, so when Spain's football blocking or a dead
       # tunnel takes them all down at once that is not this app's fault: it only fires while some

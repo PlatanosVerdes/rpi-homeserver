@@ -9,7 +9,8 @@ that does not depend on the Pi being alive. Logs themselves are [logging.md](log
 
 Prometheus's own guidance is that the Pushgateway is for **batch jobs**, and its cost is the one that
 matters here: a pushed series is served forever whether or not anything still produces it, and there
-is no `up`. So only the daily backup and the deploy push; everything that runs forever is scraped,
+is no `up`. So only cron and deploy scripts push (the backup, `ddns.py`), and a rule on the
+age of their last success stands in for `up`; everything that runs forever is scraped,
 where death shows as `up == 0`. That is why `tailscale-metrics`, `pi-metrics` and `tracker-control`
 became services instead of cron scripts. Nothing writes node-exporter textfiles any more, and node-exporter no longer reads them: a file
 left behind kept serving frozen values as if they were live.
@@ -23,7 +24,8 @@ left behind kept serving frozen values as if they were live.
   waking one ([disk-health.md](disk-health.md)).
 - **blackbox-exporter** probes every container with a `prometheus.probe` label from the inside, and
   every `prometheus.probe.access` and `prometheus.probe.public` label from the internet's side
-  ([access.md](access.md)). No scrape
+  ([access.md](access.md)). A `prometheus.probe.tls` label holds a hostname whose certificate is read
+  on the container's own port 443; Caddy's is the one the expiry alert watches. No scrape
   job to edit for a new service ([add-service.md](add-service.md)).
 - **smokeping-prober** pings 1.1.1.1 and 8.8.8.8 once a second and keeps the round trips as
   histograms, for latency and packet loss between the speedtest's four runs a day (Speedtest
@@ -84,7 +86,7 @@ What the rules cover, by group:
 | Host | system and data disk almost full, Pi running hot, memory almost exhausted, container restart loop, container killed for memory |
 | streamhalla | offline (from the raspi's Tailscale view), bifrost not running, system disk almost full, running hot, buffer SSD lost |
 | Deploy and backup | deploy failing, backup failed, no recent backup, backup archive grew sharply |
-| Services | Prometheus target down, service not answering, public route behind Access broken, pi-metrics / tracker-control / qbit-manage overdue |
+| Services | Prometheus target down, service not answering, public route behind Access broken, home DNS record not being updated, certificate not being renewed, pi-metrics / tracker-control / qbit-manage overdue |
 | Torrents | a requested download stalled, torrents in error, seeding to nobody, a tracker warning about to be re-checked, a torrent nothing will clean up, download nothing can import, data nothing owns |
 | Trackers | almost no paid downloads left, ratio under the line, hit & run with the clock stopped, a hit & run on the account, tracker numbers not being read |
 | Indexers | every indexer down, an indexer down, an indexer failing its searches |

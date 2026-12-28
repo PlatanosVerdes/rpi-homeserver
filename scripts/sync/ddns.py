@@ -14,11 +14,13 @@ something.
 import ipaddress
 import json
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 CF_API = "https://api.cloudflare.com/client/v4"
+PUSHGATEWAY = "http://localhost:9091"
 IP_SOURCES = ["https://api.ipify.org", "https://ipv4.icanhazip.com"]
 
 
@@ -61,6 +63,14 @@ def cloudflare(token, path, data=None, method=None):
     return body["result"]
 
 
+def push_success():
+    body = f"ddns_last_success_timestamp_seconds {int(time.time())}\n".encode()
+    try:
+        urllib.request.urlopen(f"{PUSHGATEWAY}/metrics/job/ddns", data=body, timeout=5).close()
+    except OSError as exc:
+        print(f"ddns: could not push the metric: {exc}", file=sys.stderr)
+
+
 def main():
     env = read_env(PROJECT_DIR / ".env")
     hostname, token, domain = env.get("DDNS_HOSTNAME"), env.get("CF_API_TOKEN"), env.get("DOMAIN")
@@ -84,6 +94,7 @@ def main():
     elif records[0]["content"] != ip or records[0]["proxied"]:
         cloudflare(token, f"zones/{zone}/dns_records/{records[0]['id']}", record, "PUT")
         print(f"ddns: {hostname} {records[0]['content']} -> {ip}")
+    push_success()
     return 0
 
 
