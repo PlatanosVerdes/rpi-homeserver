@@ -155,6 +155,8 @@ services:
     entrypoint: ["/bin/sh", "-c", "touch /config/automations.yaml /config/scripts.yaml /config/scenes.yaml && exec /init"]
     environment:
       - TZ=${TZ}
+      - TRACCAR_API_AUTH=Bearer ${HOMEASSISTANT_TRACCAR_TOKEN:-}
+      - ROBOT_COVERAGE_TOKEN=${HOMEASSISTANT_ROBOT_COVERAGE_TOKEN:-}
     volumes:
       - ${APP_CONFIG_PATH}/homeassistant:/config
       - ${CONFIG_ROOT}/homeassistant/configuration.yaml:/config/configuration.yaml:ro

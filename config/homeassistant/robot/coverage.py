@@ -16,7 +16,6 @@ import numpy as np
 from scipy import ndimage
 
 HA = "http://127.0.0.1:8123"
-SECRETS = "/config/secrets.yaml"
 STATE = "/config/robot_coverage/reference.npz"
 VACUUM = ""
 
@@ -33,12 +32,7 @@ START_MARGIN_S = 120
 
 
 def token():
-    with open(SECRETS) as f:
-        for line in f:
-            key, _, value = line.partition(":")
-            if key.strip() == "robot_coverage_token":
-                return value.strip().strip("'\"")
-    sys.exit("robot_coverage_token missing from secrets.yaml")
+    return os.environ.get("ROBOT_COVERAGE_TOKEN") or sys.exit("ROBOT_COVERAGE_TOKEN is not set")
 
 
 def get(path, auth):
