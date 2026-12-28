@@ -40,7 +40,7 @@ command_line:
       scan_interval: 60
       command_timeout: 45
       value_template: "{{ value_json.count }}"
-      json_attributes: [connected, guests]
+      json_attributes: [connected, disconnected, guests]
       unit_of_measurement: dispositivos
       icon: mdi:lan
 

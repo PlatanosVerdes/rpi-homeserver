@@ -1,8 +1,9 @@
 """Lists who is on the LAN and which of them are phones that do not belong to the house.
 
-Prints {"count", "connected": [{"name", "ip", "since", "known", "guest"}], "guests": [name]}. Names
-come from KNOWN, {"<mac>": "<name>"} or {"<mac>": {"name": ..., "guest": true}}; a phone missing
-there is a guest.
+Prints {"count", "connected": [{"name", "mac", "ip", "since", "last", "status", "known", "guest"}],
+"disconnected": [{"name", "mac", "last", "known"}], "guests": [name]}; status is "connected" or "idle".
+Names come from KNOWN, {"<mac>": "<name>"} or {"<mac>": {"name": ..., "guest": true}}; a phone
+missing there is a guest.
 """
 
 import json
@@ -17,6 +18,10 @@ KNOWN = "/config/network_devices.json"
 STATE = "/dev/shm/network_devices.json"
 # A sleeping phone skips scans, so it counts as connected until it has been silent this long.
 AWAY_AFTER_S = 900
+IDLE_AFTER_S = 180
+# On the SD card, so it is only written when a device leaves.
+LAST_SEEN = "/config/network_last_seen.json"
+FORGET_UNKNOWN_AFTER_S = 30 * 86400
 PHONE_MAKERS = ("apple", "samsung", "xiaomi", "huawei", "honor", "oppo", "oneplus", "vivo", "realme",
                 "motorola", "google", "nothing", "sony", "zte", "tcl")
 
@@ -49,18 +54,37 @@ def is_phone(mac, vendor):
     return random_address or vendor.lower().startswith(PHONE_MAKERS)
 
 
-def report(state, known):
+def describe(mac, vendor, known):
+    """The device's name and whether it is a guest."""
+    entry = known.get(mac, {"guest": is_phone(mac, vendor)})
+    if isinstance(entry, str):
+        entry = {"name": entry}
+    return entry.get("name") or f"{vendor or 'Móvil'} ({mac[-5:]})", bool(entry.get("guest"))
+
+
+def remember(last_seen, before, state, known, now):
+    """last_seen, {mac: {"vendor", "last"}}, with the devices that have just left."""
+    kept = {mac: seen for mac, seen in last_seen.items()
+            if mac in known or now - seen["last"] < FORGET_UNKNOWN_AFTER_S}
+    for mac in before.keys() - state.keys():
+        kept[mac] = {"vendor": before[mac]["vendor"], "last": int(before[mac]["last"])}
+    return kept
+
+
+def report(state, known, last_seen, now):
     connected = []
     for mac, seen in state.items():
-        entry = known.get(mac, {"guest": is_phone(mac, seen["vendor"])})
-        if isinstance(entry, str):
-            entry = {"name": entry}
-        name = entry.get("name") or f"{seen['vendor'] or 'Móvil'} ({mac[-5:]})"
-        connected.append({"name": name, "ip": seen["ip"], "since": int(seen["since"]),
-                          "known": mac in known,
-                          "guest": bool(entry.get("guest"))})
+        name, guest = describe(mac, seen["vendor"], known)
+        connected.append({"name": name, "mac": mac, "ip": seen["ip"], "since": int(seen["since"]),
+                          "last": int(seen["last"]),
+                          "status": "connected" if now - seen["last"] < IDLE_AFTER_S else "idle",
+                          "known": mac in known, "guest": guest})
     connected.sort(key=lambda d: (not d["guest"], d["name"].lower()))
-    return {"count": len(connected), "connected": connected,
+    disconnected = [{"name": describe(mac, seen["vendor"], known)[0], "mac": mac, "last": seen["last"],
+                     "known": mac in known}
+                    for mac, seen in last_seen.items() if mac not in state]
+    disconnected.sort(key=lambda d: -d["last"])
+    return {"count": len(connected), "connected": connected, "disconnected": disconnected,
             "guests": [d["name"] for d in connected if d["guest"]]}
 
 
@@ -72,17 +96,27 @@ def load(path, default):
         return default
 
 
+def save(path, value):
+    with open(path + ".tmp", "w") as f:
+        json.dump(value, f)
+    os.replace(path + ".tmp", path)
+
+
 def main(network):
     # A missing or broken list must fail: with an empty one every phone would be a guest.
     with open(KNOWN) as f:
         known = {mac.lower(): entry for mac, entry in json.load(f).items()}
     scan = subprocess.run(["nmap", "-sn", "-PR", "-n", "-T4", "--host-timeout", "5s", network],
                           capture_output=True, text=True, timeout=40, check=True)
-    state = merge(load(STATE, {}), parse(scan.stdout), time.time())
-    with open(STATE + ".tmp", "w") as f:
-        json.dump(state, f)
-    os.replace(STATE + ".tmp", STATE)
-    print(json.dumps(report(state, known), ensure_ascii=False))
+    now = time.time()
+    before = load(STATE, {})
+    state = merge(before, parse(scan.stdout), now)
+    save(STATE, state)
+    remembered = load(LAST_SEEN, {})
+    last_seen = remember(remembered, before, state, known, now)
+    if last_seen != remembered:
+        save(LAST_SEEN, last_seen)
+    print(json.dumps(report(state, known, last_seen, now), ensure_ascii=False))
 
 
 if __name__ == "__main__":

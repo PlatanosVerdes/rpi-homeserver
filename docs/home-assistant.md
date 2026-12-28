@@ -126,8 +126,10 @@ not enter at all shows up as `blocked_rooms` in the history entry instead.
 
 `sensor.dispositivos_en_la_red` counts the devices on the LAN, from an ARP scan every minute
 (`config/homeassistant/network/devices.py`, mounted read-only at `/config/network`). Its `connected`
-attribute has the name, IP and connection time of each one, and `guests` the names of the
-phones that do not belong to the house. `binary_sensor.invitado_en_la_red` is on when there has been a guest for two
+attribute has the name, IP, connection time and status of each one (`connected` when it answered in the
+last 3 minutes, `idle` when it has been silent for longer), `disconnected` the devices that left and
+when they were last seen (unknown ones for 30 days, so a visitor or an intruder still shows up later),
+and `guests` the names of the phones that do not belong to the house. `binary_sensor.invitado_en_la_red` is on when there has been a guest for two
 minutes; an automation can use it to leave a holiday mode, for example.
 
 The devices of the house are in `appdata/homeassistant/network_devices.json`, not in git. A phone
