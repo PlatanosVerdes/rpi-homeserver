@@ -32,3 +32,28 @@ services:
       # An SD card, not a disk: bound what it keeps.
       - '--storage.tsdb.retention.time=${PROMETHEUS_RETENTION_TIME:-7d}'
       - '--storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-3GB}'
+
+  # One page of the main node, handed to this node's LAN for devices without Tailscale. No login:
+  # anything relayed is open to the whole LAN, so it is opt-in (profile and LAN_RELAY_HOST in .env).
+  lan-relay:
+    image: caddy:${CADDY_VERSION}-alpine
+    container_name: lan-relay
+    restart: unless-stopped
+    profiles: [lan-relay]
+    command: caddy reverse-proxy --from :8080 --to https://${LAN_RELAY_HOST:-relay.invalid} --change-host-header
+    extra_hosts:
+      - "${LAN_RELAY_HOST:-relay.invalid}:${MAIN_NODE_TAILSCALE_IP:-127.0.0.1}"
+    ports:
+      - "${STATIC_IP}:${LAN_RELAY_PORT:-8787}:8080"
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpu_shares: 128
+    read_only: true
+    tmpfs:
+      - /data:size=1m
+      - /config:size=1m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 32
+    networks:
+      - media-network
