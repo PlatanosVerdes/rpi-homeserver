@@ -124,7 +124,7 @@ how bad a dead SD card is: what each tool keeps that no file in this repo descri
 | cross-seed | **everything.** `config/cross-seed/config.js`, secrets from the environment | nothing |
 | Tracker economy | **everything.** `config/trackers/*.json`, seed goals in `config/qbit-manage/config.yml` | the session cookies in `appdata/tracker-stats/` |
 | Grafana | dashboards and alerting, provisioned from `config/grafana/` | starred dashboards, users, silences |
-| Radarr, Sonarr | custom formats and quality profiles, pushed by `scripts/sync/arr-config.sh` | indexers, root folders, the library index, history, and the API key everything else authenticates with |
+| Radarr, Sonarr | custom formats, quality profiles and media management, pushed by `scripts/sync/arr-config.sh` | indexers, root folders, the library index, history, and the API key everything else authenticates with |
 | qBittorrent | preferences and BT port, pushed by `scripts/sync/qbit-config.sh` | categories, tags, and **`BT_backup`, which is every torrent it holds**. Losing that is re-adding 45 torrents by hand and starting every seed clock at zero |
 | Plex | LAN networks and the 95% threshold, pushed by `scripts/sync/plex-prefs.sh` | libraries, watch history, and the claim token |
 | Prowlarr | **nothing** | every indexer, and each one's API key or passkey, which is why it cannot be in a public repo |
@@ -161,7 +161,7 @@ schedule), `ci/` (GitHub Actions). The cron lines are in `scripts/crontab`.
 | `setup/install-usb-quirks.sh` | Keeps `USB_STORAGE_QUIRKS` as `usb-storage.quirks=` in the kernel command line (usb-storage is built in, so modprobe.d is not read). Touches only that parameter, refuses a result without `root=`, never reboots; does nothing when the variable is unset |
 | `recovery/rebuild-service.sh` | Rebuilds one compose service from scratch, by hand. For one CI publishes, this is the build-from-source fallback ([service-images.md](service-images.md)) |
 | `recovery/recovery-status.sh` | After a rebuild, what no API can do: the Plex claim and Jellyfin's wizard, plus a check that Grafana's database is in WAL mode |
-| `sync/arr-config.sh` | Custom formats then quality profiles, in that order: profiles score formats by name and the id only exists once the format does |
+| `sync/arr-config.sh` | Custom formats then quality profiles, in that order: profiles score formats by name and the id only exists once the format does. Then the committed media management keys |
 | `sync/arr-links.sh` | Seerr and Bazarr's connection to the arrs. Bazarr publishes no port, so its call is proxied through the network |
 | `sync/bazarr-prune-subs.py` | Bazarr keeps the embedded tracks of a file Radarr already replaced, so it stops searching for a language the new release does not have. Deletes only rows the file disproves. A file whose text tracks read as another language than their tag (shifted tags in some YTS releases) has every profile language without a trustworthy track asked of Bazarr directly; verdicts in `appdata/bazarr-prune-subs/` |
 | `sync/ddns.py` | Keeps `DDNS_HOSTNAME` (DNS only, TTL 60) on the line's public IPv4, for trackers dialling Traccar directly. No-op while unset |

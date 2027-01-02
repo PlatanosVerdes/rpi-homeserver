@@ -258,27 +258,35 @@ func qbitMetrics() ([]string, []string) {
 		}
 	}
 
-	// A torrent with no category can never be tagged noHL, because qbit-manage only inspects the
-	// categories in its nohardlinks list, and without autobrr's `ratio` tag no share_limits group
-	// matches it either. So it seeds forever, nothing reclaims it and nothing says so.
 	unmanaged := []string{
 		"# HELP qbit_torrent_unmanaged Torrent that no retention rule can ever match",
 		"# TYPE qbit_torrent_unmanaged gauge",
 	}
 	for _, torrent := range items {
-		tagged := false
-		for _, tag := range strings.Split(str(torrent, "tags"), ",") {
-			if strings.TrimSpace(tag) == "ratio" {
-				tagged = true
-			}
-		}
-		if str(torrent, "category") == "" && !tagged {
+		if unmanagedTorrent(str(torrent, "category"), str(torrent, "tags")) {
 			unmanaged = append(unmanaged, fmt.Sprintf("qbit_torrent_unmanaged{name=%q} 1",
 				cut(str(torrent, "name"), nameLimit)))
 		}
 	}
 
 	return concat(progress, ratio, size, seeded, seedLimit, silent, sole, unmanaged), nil
+}
+
+// retentionTags are the tags qbit-manage's share_limits groups ask for before they claim a torrent.
+var retentionTags = map[string]bool{"noHL": true, "ratio": true, "cross-seed": true}
+
+// unmanagedTorrent is true for a torrent nothing will ever release: qbit-manage only tags noHL
+// inside a category, so one with no category is claimed only if it already carries a retention tag.
+func unmanagedTorrent(category, tags string) bool {
+	if category != "" {
+		return false
+	}
+	for _, tag := range strings.Split(tags, ",") {
+		if retentionTags[strings.TrimSpace(tag)] {
+			return false
+		}
+	}
+	return true
 }
 
 // Grabs per indexer over the last 90 days: which ones are earning their place. The label is `name`,
