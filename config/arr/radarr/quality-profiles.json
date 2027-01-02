@@ -417,6 +417,10 @@
       {
         "formatName": "Audio compatible TV",
         "score": 400
+      },
+      {
+        "formatName": "Repack/Proper",
+        "score": 5
       }
     ],
     "minUpgradeFormatScore": 1,
@@ -843,6 +847,10 @@
       {
         "formatName": "Audio compatible TV",
         "score": 400
+      },
+      {
+        "formatName": "Repack/Proper",
+        "score": 5
       }
     ],
     "minUpgradeFormatScore": 1,
@@ -1269,6 +1277,10 @@
       {
         "formatName": "Audio compatible TV",
         "score": 400
+      },
+      {
+        "formatName": "Repack/Proper",
+        "score": 5
       }
     ],
     "minUpgradeFormatScore": 1,

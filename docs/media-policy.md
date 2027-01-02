@@ -23,7 +23,7 @@ Rule of thumb for smooth playback: 1080p, x264/H.264, AAC or EAC3/AC3, text subt
 
 ## Download rules
 
-Radarr and Sonarr custom formats and quality profiles, committed in `config/arr/` and pushed into
+Radarr and Sonarr custom formats, quality profiles and media management, committed in `config/arr/` and pushed into
 both apps on every deploy by `scripts/sync/arr-config.sh`. A change made in the apps' UI is reverted
 within 30 minutes; profiles are matched by name, so renaming one creates a second.
 
@@ -33,6 +33,10 @@ within 30 minutes; profiles are matched by name, so renaming one creates a secon
   undownloaded. The tools' default prefers Remux; a Remux is a 30-80 GB copy of the disc whose extra
   quality is invisible on a 55-inch TV or an iPad, against 5-15 GB for the encode.
 - **Penalise** Remux and heavy lossless audio (DTS-HD): quality the devices cannot use.
+- **A REPACK or PROPER is worth five points, not an upgrade of its own.** "Propers and Repacks" is
+  set to "Do not prefer" (`media-management.json`). Left on "Prefer and Upgrade", the apps grab
+  any REPACK over a file that is not one, whatever it scores, and then refuse to import it because
+  it scores lower: a download that sits in the queue for two weeks and costs its tracker ratio.
 - **Language:** Castilian Spanish > VOSE (original audio, Spanish subtitles) > English >
   Latin-American Spanish (avoided).
 

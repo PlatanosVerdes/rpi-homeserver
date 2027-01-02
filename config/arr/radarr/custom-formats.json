@@ -268,5 +268,23 @@
         ]
       }
     ]
+  },
+  {
+    "name": "Repack/Proper",
+    "includeCustomFormatWhenRenaming": false,
+    "specifications": [
+      {
+        "name": "Repack/Proper",
+        "implementation": "ReleaseTitleSpecification",
+        "negate": false,
+        "required": true,
+        "fields": [
+          {
+            "name": "value",
+            "value": "\\b(repack\\d?|proper|rerip)\\b"
+          }
+        ]
+      }
+    ]
   }
 ]

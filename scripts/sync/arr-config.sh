@@ -1,5 +1,5 @@
 #!/bin/bash
-# Converge Radarr/Sonarr custom formats and quality profiles to config/arr/<app>/*.json.
+# Converge Radarr/Sonarr custom formats, quality profiles and media management to config/arr/<app>/*.json.
 #
 # They live only in each app's own database, so losing appdata loses them. Matched by name, so a
 # re-run is a no-op unless the committed JSON changed. Custom formats must sync before profiles:
@@ -143,6 +143,29 @@ sync_app() {
     done < <(jq -c '.[]' "$qp_path")
 
     echo "[$app] $cf_count custom formats, $qp_applied of $qp_count quality profiles applied"
+
+    sync_media_management "$app" "$base" "$key" "$conf_dir/media-management.json"
+}
+
+# Only the committed keys are written; the rest of the app's media management stays as it is.
+sync_media_management() {
+    local app=$1 base=$2 key=$3 path=$4
+    [[ -f "$path" ]] || return 0
+    local live want drift
+    live=$(call GET "$base/config/mediamanagement" "$key") || { failures=$((failures + 1)); return 1; }
+    want=$(jq --slurpfile set "$path" '. + $set[0]' <<< "$live")
+    if [[ "$(jq -S . <<< "$want")" != "$(jq -S . <<< "$live")" ]]; then
+        call PUT "$base/config/mediamanagement/$(jq -r '.id' <<< "$live")" "$key" "$want" > /dev/null || {
+            failures=$((failures + 1)); return 1
+        }
+        live=$(call GET "$base/config/mediamanagement" "$key") || { failures=$((failures + 1)); return 1; }
+    fi
+    drift=$(jq -rn --slurpfile set "$path" --argjson live "$live" \
+        '$set[0] | to_entries | map(select($live[.key] != .value) | .key) | join(", ")')
+    if [[ -n "$drift" ]]; then
+        echo "[$app] media management: did NOT stick -> $drift" >&2
+        failures=$((failures + 1))
+    fi
 }
 
 # Radarr's QualityProfiles.Language column is a legacy field the current API/UI never reads or
